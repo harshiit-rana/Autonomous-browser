@@ -376,15 +376,29 @@ export class ActionLedger {
       const tab = viewManager.getTab(action.tabId) || viewManager.getActiveTab();
       if (tab?.view.webContents.navigationHistory.canGoBack()) {
         tab.view.webContents.navigationHistory.goBack();
-        // Remove from ledger after undo
         this.records = this.records.filter(r => r.id !== action.id);
         return { ok: true, message: `Reversed navigation step ${action.stepNumber}`, actionUndone: action };
+      }
+    } else if (action.inverseAction.toolName === 'type' && viewManager) {
+      const tab = viewManager.getTab(action.tabId) || viewManager.getActiveTab();
+      if (tab && !tab.view.webContents.isDestroyed()) {
+        try {
+          await tab.view.webContents.executeJavaScript(`(() => {
+            const el = document.activeElement;
+            if (el && ('value' in el)) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); return true; }
+            return false;
+          })()`);
+        } catch {}
       }
     }
 
     // Remove from ledger
     this.records = this.records.filter(r => r.id !== action.id);
-    return { ok: true, message: `Compensated action for step ${action.stepNumber}`, actionUndone: action };
+    return { ok: true, message: `Compensated ${action.toolName} from step ${action.stepNumber}`, actionUndone: action };
+  }
+
+  public clear(): void {
+    this.records = [];
   }
 
   public getSummary(): {
@@ -392,12 +406,14 @@ export class ActionLedger {
     localReversible: number;
     remoteCompensable: number;
     irreversible: number;
+    lastReversibility?: ReversibilityClass;
   } {
     return {
       totalActions: this.records.length,
       localReversible: this.records.filter(r => r.reversibility === 'local_reversible').length,
       remoteCompensable: this.records.filter(r => r.reversibility === 'remote_reversible_with_compensation').length,
-      irreversible: this.records.filter(r => r.reversibility === 'irreversible').length
+      irreversible: this.records.filter(r => r.reversibility === 'irreversible').length,
+      lastReversibility: this.records[this.records.length - 1]?.reversibility
     };
   }
 }

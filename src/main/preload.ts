@@ -73,6 +73,12 @@ contextBridge.exposeInMainWorld('aegis', {
     ipcRenderer.invoke(IPC_CHANNELS.MISSION_PAUSE),
   resumeMission: () =>
     ipcRenderer.invoke(IPC_CHANNELS.MISSION_RESUME),
+  stepOnceMission: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.MISSION_STEP_ONCE),
+  getPendingApprovals: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.APPROVAL_LIST),
+  resolveApproval: (id: string, approved: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.APPROVAL_RESOLVE, { id, approved }),
   cancelMission: () =>
     ipcRenderer.invoke(IPC_CHANNELS.MISSION_CANCEL),
   takeoverMission: () =>
@@ -181,6 +187,12 @@ contextBridge.exposeInMainWorld('aegis', {
   },
   onTelemetry: (callback: (data: any) => void) => {
     ipcRenderer.on(IPC_CHANNELS.EVENT_TELEMETRY, (_, data) => callback(data));
+  },
+  onApprovalUpdate: (callback: (items: any[]) => void) => {
+    ipcRenderer.on(IPC_CHANNELS.EVENT_APPROVAL_UPDATE, (_, data) => callback(data));
+  },
+  onLedgerUpdate: (callback: (summary: any) => void) => {
+    ipcRenderer.on(IPC_CHANNELS.EVENT_LEDGER_UPDATE, (_, data) => callback(data));
   }
 });
 

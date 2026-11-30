@@ -4,6 +4,10 @@
     "isReachable": true
   },
   {
+    "path": "agent/approval_broker.ts",
+    "isReachable": true
+  },
+  {
     "path": "agent/errors.ts",
     "isReachable": true
   },
