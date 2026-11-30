@@ -15,6 +15,7 @@ import { PerceptionEngine, PageSnapshot } from './perception.js';
 import { BROWSER_TOOLS, ToolExecutor, ToolExecutionResult, AgentTabHost, ExtractionRecord, validateToolArgs } from './tools.js';
 import { ActionTaxonomy } from './errors.js';
 import { PromptRegistry, ActionLedger } from './steering_and_reversibility.js';
+import { ApprovalBroker, extractOriginHost } from './approval_broker.js';
 import { ActionPolicyEngine, PolicyRule } from '../security/action_policy.js';
 import { PrivacyGovernor, PrivacyMode } from '../security/privacy_governor.js';
 import { PromptIsolationEngine } from '../security/prompt_isolation.js';
@@ -113,6 +114,10 @@ export interface AgentLoopDeps {
   missionDir?: string;
   usage?: UsageLedger;
   actionLedger?: ActionLedger;
+  approvalBroker?: ApprovalBroker;
+  onActionRecorded?: () => void;
+  onStepComplete?: (step: number) => void;
+  onInputSynthetic?: (active: boolean) => void;
   /** Steering messages queued by the user since the last step. */
   drainSteering?: () => string[];
   /** Resolves when the mission is not paused. */
@@ -225,7 +230,9 @@ export class AgentLoop {
   /** One observe -> decide -> act cycle. Returns the outcome when the mission ended, otherwise null. */
   public async step(): Promise<LoopOutcome | null> {
     try {
-      return await this.stepInner();
+      const outcome = await this.stepInner();
+      if (!outcome) this.deps.onStepComplete?.(this.stepCount);
+      return outcome;
     } catch (err: any) {
       if (err instanceof Cancelled || this.deps.signal.aborted) return this.end('cancelled', { error: 'Mission cancelled' });
       throw err;
@@ -286,7 +293,18 @@ export class AgentLoop {
 
     // The page may have left the mission scope by itself (redirect, link click): re-run the policy (edge case).
     if (!this.policy.isInScope(snapshot.url)) {
-      const host = ActionPolicyEngine.hostOf(snapshot.url);
+      const host = extractOriginHost(snapshot.url);
+      if (this.deps.approvalBroker) {
+        await this.deps.approvalBroker.enqueue({
+          missionId: this.deps.missionId,
+          step,
+          tool: 'navigate',
+          args: { url: snapshot.url },
+          url: snapshot.url,
+          riskClass: 'navigate-out-of-scope',
+          reason: `The page moved to ${host}, which is outside this mission's scope (${this.policy.getAllowedHosts().join(', ') || 'none'}).`
+        }, this.tab.view.webContents);
+      }
       const answer = await this.ask({
         kind: 'approval',
         text: `The page moved to ${host} (${snapshot.url.slice(0, 120)}), which is outside this mission's scope (${this.policy.getAllowedHosts().join(', ') || 'none'}). Continue on ${host}?`,
@@ -454,10 +472,26 @@ export class AgentLoop {
     if (decision.decision === 'ask') {
       emit.evidence(`[Human Approval Required: ${decision.riskClass}] ${decision.reason}`);
       emit.event?.('approval_request', { step, tool: call.name, targetLabel: target?.name, url: args.url || snapshot.url, riskClass: decision.riskClass, reason: decision.reason });
+      if (this.deps.approvalBroker) {
+        await this.deps.approvalBroker.enqueue({
+          missionId: this.deps.missionId,
+          step,
+          tool: call.name,
+          args,
+          targetLabel: target?.name,
+          targetRef: typeof args.ref === 'string' ? args.ref : undefined,
+          url: String(args.url || snapshot.url),
+          riskClass: decision.riskClass,
+          reason: decision.reason
+        }, this.tab.view.webContents);
+      }
       const answer = await this.ask({ kind: 'approval', text: `Allow ${call.name}${args.url ? ` to ${args.url}` : target ? ` on "${target.name}"` : ''}? ${decision.reason}`, options: ['Approve', 'Deny'] });
       if (!/^approve/i.test(answer)) {
-        emit.evidence(`[Policy] User denied ${call.name}`);
-        this.toolResult(call.id, call.name, `The user denied this action (${decision.riskClass}). Choose another way or ask the user.`, true);
+        const reasonMsg = answer.startsWith('Stale:')
+          ? `Approval invalidated (${answer}). Re-observe the page before retrying.`
+          : `The user denied this action (${decision.riskClass}). Choose another way or ask the user.`;
+        emit.evidence(`[Policy] ${answer.startsWith('Stale:') ? `Stale approval blocked: ${answer}` : `User denied ${call.name}`}`);
+        this.toolResult(call.id, call.name, reasonMsg, true);
         return 'failed';
       }
       emit.evidence(`[Policy] User approved ${call.name} (${decision.riskClass})`);
@@ -496,17 +530,24 @@ export class AgentLoop {
     if (call.name === 'done') return this.finishWithVerification(call, args);
 
     emit.toolPhase?.({ step, tool: call.name, args, phase: 'start', label: target?.name });
-    const exec: ToolExecutionResult = await raceAbort(ToolExecutor.execute(call.name, args, {
-      tab: this.tab,
-      snapshot,
-      tabs: this.deps.tabs,
-      owner: this.owner,
-      startTabId: this.startTabId,
-      missionDir: this.deps.missionDir,
-      extractions: this.extractions
-    }), this.deps.signal);
+    this.deps.onInputSynthetic?.(true);
+    let exec: ToolExecutionResult;
+    try {
+      exec = await raceAbort(ToolExecutor.execute(call.name, args, {
+        tab: this.tab,
+        snapshot,
+        tabs: this.deps.tabs,
+        owner: this.owner,
+        startTabId: this.startTabId,
+        missionDir: this.deps.missionDir,
+        extractions: this.extractions
+      }), this.deps.signal);
+    } finally {
+      this.deps.onInputSynthetic?.(false);
+    }
     emit.toolPhase?.({ step, tool: call.name, args, phase: 'end', ok: exec.ok });
     this.deps.actionLedger?.record(step, call.name, args, this.tab.id);
+    this.deps.onActionRecorded?.();
 
     let output = exec.output;
     if (exec.requiresUser) {

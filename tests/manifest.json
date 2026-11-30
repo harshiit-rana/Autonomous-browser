@@ -4,6 +4,7 @@
   { "id": "governor", "cmd": "tsx tests/test_governor.ts", "area": "governor" },
   { "id": "credentials", "cmd": "tsx tests/test_credentials.ts", "area": "security" },
   { "id": "steering_and_reversibility", "cmd": "tsx tests/test_steering_and_reversibility.ts", "area": "steering" },
+  { "id": "approval_and_control", "cmd": "tsx tests/test_approval_and_control.ts", "area": "steering" },
   { "id": "omnibar_parser", "cmd": "tsx tests/test_omnibar_parser.ts", "area": "ui" },
   { "id": "mission_control", "cmd": "tsx tests/test_mission_control.ts", "area": "mission-control" },
   { "id": "flight_recorder", "cmd": "tsx tests/test_flight_recorder.ts", "area": "automation" },

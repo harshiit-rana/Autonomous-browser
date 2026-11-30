@@ -17,6 +17,7 @@ import {
   ActionLedger,
   SteeringClass
 } from './steering_and_reversibility.js';
+import { ApprovalBroker, type ApprovalRequestItem } from './approval_broker.js';
 import { SwarmCoordinator, MissionDecompositionPlan } from '../swarm/coordinator.js';
 import { planWithOrchestrator, validateOrchestratorPlan } from '../swarm/orchestrator.js';
 import { SwarmManager } from '../swarm/swarm_manager.js';
@@ -106,6 +107,11 @@ export class AgentRuntime {
   private pausePromiseResolve: (() => void) | null = null;
   private usageLedger: UsageLedger = new UsageLedger();
   private actionLedger: ActionLedger = new ActionLedger();
+  private approvalBroker: ApprovalBroker = new ApprovalBroker();
+  private stepOncePending = false;
+  private syntheticInputActive = false;
+  private accidentalInputGuardAttached = new WeakSet<object>();
+  private takeoverBaseline: { url: string; title: string; elementCount: number } | null = null;
   private steeringQueue: MidRunSteeringQueue = new MidRunSteeringQueue();
   private pendingQuestion: { question: MissionQuestionPayload; resolve: (a: string) => void; reject: (e: Error) => void } | null = null;
   private activeLoop: AgentLoop | null = null;
@@ -138,6 +144,7 @@ export class AgentRuntime {
     this.viewManager = viewManager;
     this.deps = deps;
     this.governor = deps.resourceGovernor ?? new ResourceGovernor({ checkIntervalMs: 2000 });
+    this.approvalBroker.onChange((items) => this.emitApprovalUpdate(items));
     this.governor.on('metrics', (m) => this.emitGovernanceMetrics(m));
     this.governor.on('throttle', () => {
       void this.viewManager.hibernateIdleTabs(this.governor);
@@ -259,8 +266,13 @@ export class AgentRuntime {
 
     this.abortController = new AbortController();
     this.isPaused = false;
+    this.stepOncePending = false;
+    this.takeoverBaseline = null;
     this.pausePromiseResolve = null;
     this.usageLedger.reset();
+    this.actionLedger.clear();
+    this.emitLedgerUpdate();
+    this.attachAccidentalInputGuard(targetTab.view.webContents);
     this.ckptActions = opts.resume ? [...opts.resume.actions] : [];
     this.ckptNotes = opts.resume ? [...opts.resume.notes] : [];
     this.ckptResumedFrom = opts.resume?.missionId;
@@ -332,6 +344,12 @@ export class AgentRuntime {
     const m = this.activeMission;
     if (m && (m.state === 'running' || m.state === 'paused')) {
       this.isPaused = true;
+      const tab = this.activeLoop?.tab || this.viewManager.getActiveTab();
+      if (tab && !tab.view.webContents.isDestroyed()) {
+        void PerceptionEngine.captureSnapshot(tab.view.webContents, false).then((snap) => {
+          this.takeoverBaseline = { url: snap.url, title: snap.title, elementCount: snap.elements.size };
+        }).catch(() => {});
+      }
       this.transition('takeover', 'user_takeover', 'Manual human takeover active');
       this.emitEvidence('[Manual Takeover] Human operator took manual control of the browser.');
     }
@@ -345,9 +363,21 @@ export class AgentRuntime {
       if (tab) {
         try {
           const snapshot = await PerceptionEngine.captureSnapshot(tab.view.webContents, false);
+          const base = this.takeoverBaseline;
+          const diffParts: string[] = [];
+          if (base) {
+            if (base.url !== snapshot.url) diffParts.push(`URL: ${base.url} -> ${snapshot.url}`);
+            if (base.title !== snapshot.title) diffParts.push(`Title: "${base.title}" -> "${snapshot.title}"`);
+            const delta = snapshot.elements.size - base.elementCount;
+            if (delta !== 0) diffParts.push(`Elements: ${delta >= 0 ? '+' : ''}${delta}`);
+          }
+          const diffSummary = diffParts.length > 0 ? diffParts.join(' | ') : 'No page navigation or DOM count change detected';
+          this.takeoverBaseline = null;
+          this.ensureEventLog(mission.id).emit('evidence', { text: `[Hand Back Diff] ${diffSummary}`, type: 'takeover_diff', url: snapshot.url });
+          this.emitEvidence(`[Hand Back Diff] ${diffSummary}`);
           mission.history.push({
             role: 'user',
-            content: `[Operator Hand Back] The user completed manual interaction and returned control. Current page: ${snapshot.url} "${snapshot.title}"`
+            content: `[Operator Hand Back] The user completed manual interaction and returned control. Current page: ${snapshot.url} "${snapshot.title}". Diff: ${diffSummary}`
           });
         } catch (err: any) {
           logger.warn('Hand back: could not snapshot the page', { error: err?.message });
@@ -360,10 +390,78 @@ export class AgentRuntime {
     }
   }
 
+  public stepOnce(): void {
+    const m = this.activeMission;
+    if (!m || (m.state !== 'paused' && m.state !== 'running')) return;
+    this.stepOncePending = true;
+    if (m.state === 'paused') {
+      this.resume();
+    }
+  }
+
+  public getPendingApprovals(): ApprovalRequestItem[] {
+    return this.approvalBroker.getPending();
+  }
+
+  public async resolveApproval(id: string, approved: boolean): Promise<{ ok: boolean; staleReason?: string }> {
+    let ctx: { currentUrl: string; elements?: Map<string, { name?: string }> } | undefined;
+    if (approved) {
+      const tab = this.activeLoop?.tab || this.viewManager.getActiveTab();
+      if (tab && !tab.view.webContents.isDestroyed()) {
+        try {
+          const snap = await PerceptionEngine.captureSnapshot(tab.view.webContents, false);
+          ctx = { currentUrl: snap.url, elements: snap.elements };
+        } catch {
+          ctx = { currentUrl: tab.view.webContents.getURL() };
+        }
+      }
+    }
+    const res = this.approvalBroker.resolve(id, approved, ctx);
+    if (res.ok && this.pendingQuestion) {
+      const p = this.pendingQuestion;
+      this.pendingQuestion = null;
+      const answer = res.staleReason ? `Stale: ${res.staleReason}` : (approved ? 'Approve' : 'Deny');
+      p.resolve(answer);
+    }
+    return res;
+  }
+
+  private attachAccidentalInputGuard(wc: Electron.WebContents): void {
+    if (this.accidentalInputGuardAttached.has(wc)) return;
+    this.accidentalInputGuardAttached.add(wc);
+    wc.on('before-input-event', (_event, input) => {
+      if (this.syntheticInputActive || input.isAutoRepeat) return;
+      if (input.type !== 'keyDown' && input.type !== 'mouseDown') return;
+      const m = this.activeMission;
+      if (!m || m.state !== 'running' || this.isPaused) return;
+      // Ignore Shift/Control/Alt/Meta standalone modifier presses
+      if (input.type === 'keyDown' && ['Shift', 'Control', 'Alt', 'Meta'].includes(input.key)) return;
+      this.emitEvidence(`[Accidental Input Detected] Human ${input.type} detected during autonomous execution — switching to Takeover.`);
+      this.takeover();
+    });
+  }
+
+  private emitApprovalUpdate(items: ApprovalRequestItem[]): void {
+    try {
+      if (!this.window.isDestroyed()) {
+        this.window.webContents.send(IPC_CHANNELS.EVENT_APPROVAL_UPDATE, items);
+      }
+    } catch {}
+  }
+
+  private emitLedgerUpdate(): void {
+    try {
+      if (!this.window.isDestroyed()) {
+        this.window.webContents.send(IPC_CHANNELS.EVENT_LEDGER_UPDATE, this.actionLedger.getSummary());
+      }
+    } catch {}
+  }
+
   public cancel(): void {
     const mission = this.activeMission;
     if (!mission || isTerminal(mission.state)) return;
     logger.info('Cancelling mission', { missionId: mission.id });
+    this.approvalBroker.cancelAll('Mission cancelled');
     // Aborts the model HTTP request, the governor queue/backoff, page settles and the tool in flight (raceAbort in the loop).
     this.abortController?.abort();
     for (const abortWorker of this.workerAbortHandles.values()) {
@@ -385,6 +483,7 @@ export class AgentRuntime {
    */
   public killAll(reason = 'Global kill switch triggered'): void {
     logger.error('Global kill switch invoked on runtime', undefined, { reason });
+    this.approvalBroker.cancelAll(reason);
     this.abortController?.abort();
     for (const abortWorker of this.workerAbortHandles.values()) {
       try { abortWorker('cancelled'); } catch {}
@@ -587,6 +686,7 @@ export class AgentRuntime {
     const text = String(answer ?? '').trim();
     if (!text) return { ok: false, error: 'Empty answer' };
     this.pendingQuestion = null;
+    this.approvalBroker.cancelAll('Answered via question prompt');
     p.resolve(text.slice(0, 2000));
     return { ok: true };
   }
@@ -596,8 +696,10 @@ export class AgentRuntime {
     this.emitEvidence(`[Steering Queued] ${type}: ${message}`);
   }
 
-  public async undoLastAction(): Promise<{ ok: boolean; message: string }> {
-    return this.actionLedger.undoLast(this.viewManager);
+  public async undoLastAction(): Promise<{ ok: boolean; message: string; summary?: ReturnType<ActionLedger['getSummary']> }> {
+    const res = await this.actionLedger.undoLast(this.viewManager);
+    this.emitLedgerUpdate();
+    return { ...res, summary: this.actionLedger.getSummary() };
   }
 
   public getActionLedger(): ActionLedger {
@@ -977,6 +1079,15 @@ export class AgentRuntime {
       missionDir: this.missionDir(mission.id),
       usage: this.usageLedger,
       actionLedger: this.actionLedger,
+      approvalBroker: this.approvalBroker,
+      onActionRecorded: () => this.emitLedgerUpdate(),
+      onInputSynthetic: (active) => { this.syntheticInputActive = active; },
+      onStepComplete: () => {
+        if (this.stepOncePending) {
+          this.stepOncePending = false;
+          this.pause('step_once');
+        }
+      },
       resumeNote: resume ? buildResumeNote(resume) : undefined,
       stepDelayMs: this.deps.stepDelayMs,
       settleMaxMs: this.deps.settleMaxMs,

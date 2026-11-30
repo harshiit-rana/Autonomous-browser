@@ -409,6 +409,31 @@ export function isMissionEvent(v: unknown): v is MissionEvent {
   return true;
 }
 
+export interface LedgerSummaryPayload {
+  totalActions: number;
+  localReversible: number;
+  remoteCompensable: number;
+  irreversible: number;
+  lastReversibility?: string;
+}
+
+export interface ApprovalItemPayload {
+  id: string;
+  missionId: string;
+  step: number;
+  tool: string;
+  targetLabel?: string;
+  targetRef?: string;
+  origin: string;
+  url: string;
+  riskClass: string;
+  reason: string;
+  screenshotDataUrl?: string;
+  createdAt: string;
+  status: string;
+  staleReason?: string;
+}
+
 export interface DataTransferResult {
   cancelled?: boolean;
   path?: string;
@@ -467,12 +492,17 @@ export const IPC_CHANNELS = {
   MISSION_PLAN_PREVIEW: 'mission:plan_preview',
   MISSION_PAUSE: 'mission:pause',
   MISSION_RESUME: 'mission:resume',
+  MISSION_STEP_ONCE: 'mission:step_once',
   MISSION_CANCEL: 'mission:cancel',
   MISSION_TAKEOVER: 'mission:takeover',
   MISSION_HANDBACK: 'mission:handback',
   MISSION_STEER: 'mission:steer',
   MISSION_UNDO: 'mission:undo',
   MISSION_ANSWER: 'mission:answer',
+  APPROVAL_LIST: 'approval:list',
+  APPROVAL_RESOLVE: 'approval:resolve',
+  EVENT_APPROVAL_UPDATE: 'event:approval_update',
+  EVENT_LEDGER_UPDATE: 'event:ledger_update',
   MISSION_INTERRUPTED: 'mission:interrupted',
   MISSION_RESUME_INTERRUPTED: 'mission:resume_interrupted',
 
