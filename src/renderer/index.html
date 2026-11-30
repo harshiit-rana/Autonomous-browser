@@ -116,12 +116,23 @@
         <h3>Mission Control</h3>
         <!-- Real Controls (Issues #139, #214) -->
         <div class="drawer-actions">
-          <button id="pause-agent-btn" class="badge-btn warning" title="Pause or Resume Agent">Pause</button>
-          <button id="takeover-btn" class="badge-btn danger" title="Manual Takeover">Takeover</button>
+          <button id="pause-agent-btn" class="badge-btn warning" title="Pause or Resume Agent" disabled>Pause</button>
+          <button id="step-once-btn" class="badge-btn" title="Run Single Step" disabled>Step</button>
+          <button id="takeover-btn" class="badge-btn danger" title="Manual Takeover" disabled>Takeover</button>
           <button id="undo-btn" class="badge-btn" title="Undo Last Reversible Action">Undo</button>
+          <span id="reversibility-badge" class="reversibility-badge hidden" title="Action Reversibility"></span>
           <button id="cancel-mission-btn" class="badge-btn danger" title="Cancel Running Mission">&times;</button>
-          <button id="kill-switch-btn" class="badge-btn danger" title="Emergency Global Kill Switch">Kill All</button>
+          <button id="kill-switch-btn" class="badge-btn danger" title="Emergency Global Kill Switch (Ctrl+Shift+X)">Kill All</button>
         </div>
+      </div>
+
+      <!-- Approval Inbox (#238 [LIV-07]) -->
+      <div id="approval-inbox" class="approval-inbox hidden" aria-live="polite">
+        <div class="approval-inbox-header">
+          <span class="approval-inbox-title">Approval Inbox</span>
+          <span id="approval-inbox-count" class="approval-inbox-count">0</span>
+        </div>
+        <div id="approval-inbox-list" class="approval-inbox-list"></div>
       </div>
 
       <!-- Live Telemetry Stats (Issue #141) -->

@@ -40,8 +40,13 @@ export class BrowserApp {
 
   // Real Controls (Issue #139, #231)
   private pauseBtn: HTMLButtonElement;
+  private stepOnceBtn: HTMLButtonElement;
   private takeoverBtn: HTMLButtonElement;
   private undoBtn: HTMLButtonElement;
+  private reversibilityBadge: HTMLElement;
+  private approvalInbox: HTMLElement;
+  private approvalInboxCount: HTMLElement;
+  private approvalInboxList: HTMLElement;
   private cancelMissionBtn: HTMLButtonElement;
   private killSwitchBtn: HTMLButtonElement;
 
@@ -135,8 +140,13 @@ export class BrowserApp {
 
     // Controls
     this.pauseBtn = document.getElementById('pause-agent-btn') as HTMLButtonElement;
+    this.stepOnceBtn = document.getElementById('step-once-btn') as HTMLButtonElement;
     this.takeoverBtn = document.getElementById('takeover-btn') as HTMLButtonElement;
     this.undoBtn = document.getElementById('undo-btn') as HTMLButtonElement;
+    this.reversibilityBadge = document.getElementById('reversibility-badge') as HTMLElement;
+    this.approvalInbox = document.getElementById('approval-inbox') as HTMLElement;
+    this.approvalInboxCount = document.getElementById('approval-inbox-count') as HTMLElement;
+    this.approvalInboxList = document.getElementById('approval-inbox-list') as HTMLElement;
     this.cancelMissionBtn = document.getElementById('cancel-mission-btn') as HTMLButtonElement;
     this.killSwitchBtn = document.getElementById('kill-switch-btn') as HTMLButtonElement;
 
@@ -262,8 +272,14 @@ export class BrowserApp {
       }
     });
 
-    // Agent question / approval card (#225): the loop waits (no model calls) until this is answered.
+    // Agent question / approval card (#225, #238): the loop waits (no model calls) until this is answered.
     aegis.onMissionQuestion?.((q: MissionQuestionPayload) => this.showQuestion(q));
+    aegis.onApprovalUpdate?.((items: any[]) => this.renderApprovalInbox(items));
+    aegis.onLedgerUpdate?.((summary: any) => this.updateLedgerBadge(summary));
+    void aegis.getPendingApprovals?.().then((res: any) => {
+      const items = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+      if (items.length > 0) this.renderApprovalInbox(items);
+    }).catch(() => {});
     aegis.onMissionStatus?.((data: MissionStatusPayload) => {
       this.applyMissionStatus(data);
       // The crash banner is a question on a PAUSED mission: it stays until answered.
@@ -380,6 +396,12 @@ export class BrowserApp {
       else if (this.missionStatus === 'running') aegis?.pauseMission?.();
     });
 
+    this.stepOnceBtn?.addEventListener('click', () => {
+      if (this.missionStatus === 'paused' || this.missionStatus === 'running') {
+        aegis?.stepOnceMission?.();
+      }
+    });
+
     // Manual Takeover / Hand Back, same rule
     this.takeoverBtn.addEventListener('click', () => {
       if (this.missionStatus === 'takeover') aegis?.handBackMission?.();
@@ -401,10 +423,17 @@ export class BrowserApp {
       this.addTimelineItem('[Mission] Cancelled by user', undefined, 'errors');
     });
 
-    // Global Kill Switch (#231)
+    // Global Kill Switch (#231, #238)
     this.killSwitchBtn?.addEventListener('click', () => {
       aegis?.triggerKillSwitch?.('Emergency Kill Switch clicked');
       this.addTimelineItem('[Kill Switch] Halted all agents and closed agent tabs', undefined, 'errors');
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'x') {
+        e.preventDefault();
+        aegis?.triggerKillSwitch?.('Keyboard shortcut Ctrl+Shift+X');
+        this.addTimelineItem('[Kill Switch] Halted all agents (Ctrl+Shift+X)', undefined, 'errors');
+      }
     });
 
     // Mid-Run Steering (Issue #211)
@@ -445,10 +474,106 @@ export class BrowserApp {
     this.pauseBtn.textContent = this.isPaused ? 'Resume' : 'Pause';
     this.pauseBtn.className = this.isPaused ? 'badge-btn' : 'badge-btn warning';
     this.pauseBtn.disabled = !(data.status === 'running' || data.status === 'paused') || (data.status === 'paused' && data.reason === 'tab_crashed');
+    if (this.stepOnceBtn) {
+      this.stepOnceBtn.disabled = !(data.status === 'running' || data.status === 'paused') || (data.status === 'paused' && data.reason === 'tab_crashed');
+    }
     this.takeoverBtn.textContent = this.isTakeover ? 'Hand Back' : 'Takeover';
     this.takeoverBtn.className = this.isTakeover ? 'badge-btn warning' : 'badge-btn danger';
     this.takeoverBtn.disabled = !(data.status === 'running' || data.status === 'paused' || data.status === 'takeover');
     this.addTimelineItem(`[Status] ${data.status}${data.reason ? ` (${data.reason})` : ''}`, undefined, 'actions');
+  }
+
+  private updateLedgerBadge(summary: { totalActions?: number; localReversible?: number; remoteCompensable?: number; irreversible?: number; lastReversibility?: string } | null | undefined): void {
+    if (!summary || !this.undoBtn || !this.reversibilityBadge) return;
+    const revCount = summary.localReversible ?? 0;
+    this.undoBtn.textContent = revCount > 0 ? `Undo (${revCount})` : 'Undo';
+    const last = summary.lastReversibility;
+    if (!last) {
+      this.reversibilityBadge.classList.add('hidden');
+      this.reversibilityBadge.textContent = '';
+      return;
+    }
+    const labelMap: Record<string, { text: string; cls: string }> = {
+      read_only: { text: 'Read-Only', cls: 'rev-read' },
+      local_reversible: { text: 'Reversible', cls: 'rev-local' },
+      remote_reversible_with_compensation: { text: 'Compensatable', cls: 'rev-remote' },
+      irreversible: { text: 'Irreversible', cls: 'rev-irrev' }
+    };
+    const info = labelMap[last] || { text: last, cls: 'rev-read' };
+    this.reversibilityBadge.className = `reversibility-badge ${info.cls}`;
+    this.reversibilityBadge.textContent = info.text;
+  }
+
+  private renderApprovalInbox(items: any[]): void {
+    if (!this.approvalInbox || !this.approvalInboxList || !this.approvalInboxCount) return;
+    const list = Array.isArray(items) ? items : [];
+    this.approvalInboxCount.textContent = String(list.length);
+    this.approvalInboxList.replaceChildren();
+    if (list.length === 0) {
+      this.approvalInbox.classList.add('hidden');
+      return;
+    }
+    this.approvalInbox.classList.remove('hidden');
+    const aegis = (window as any).aegis;
+    for (const item of list) {
+      const card = document.createElement('div');
+      card.className = 'approval-card';
+      card.dataset.approvalId = String(item.id || '');
+
+      const head = document.createElement('div');
+      head.className = 'approval-card-head';
+      const risk = document.createElement('span');
+      risk.className = 'approval-risk';
+      risk.textContent = String(item.riskClass || 'approval');
+      const origin = document.createElement('span');
+      origin.className = 'approval-origin';
+      origin.textContent = String(item.origin || 'unknown');
+      head.append(risk, origin);
+
+      const desc = document.createElement('div');
+      desc.className = 'approval-desc';
+      desc.textContent = `${item.tool}${item.targetLabel ? ` "${item.targetLabel}"` : ''}: ${item.reason || ''}`;
+
+      card.append(head, desc);
+
+      if (typeof item.screenshotDataUrl === 'string' && item.screenshotDataUrl.startsWith('data:image/')) {
+        const img = document.createElement('img');
+        img.className = 'approval-preview';
+        img.src = item.screenshotDataUrl;
+        img.alt = 'Target preview';
+        card.appendChild(img);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'approval-actions';
+      const approveBtn = document.createElement('button');
+      approveBtn.type = 'button';
+      approveBtn.className = 'badge-btn';
+      approveBtn.dataset.action = 'approve';
+      approveBtn.textContent = 'Approve';
+      approveBtn.addEventListener('click', async () => {
+        approveBtn.disabled = true;
+        denyBtn.disabled = true;
+        const res = await aegis?.resolveApproval?.(item.id, true);
+        const stale = res?.data?.staleReason || res?.staleReason;
+        if (stale) this.showToast(`Approval stale: ${stale}`);
+      });
+
+      const denyBtn = document.createElement('button');
+      denyBtn.type = 'button';
+      denyBtn.className = 'badge-btn danger';
+      denyBtn.dataset.action = 'deny';
+      denyBtn.textContent = 'Deny';
+      denyBtn.addEventListener('click', async () => {
+        approveBtn.disabled = true;
+        denyBtn.disabled = true;
+        await aegis?.resolveApproval?.(item.id, false);
+      });
+
+      actions.append(approveBtn, denyBtn);
+      card.appendChild(actions);
+      this.approvalInboxList.appendChild(card);
+    }
   }
 
   /** A short-lived message at the bottom of the window (e.g. MISSION_ACTIVE). */

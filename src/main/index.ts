@@ -553,6 +553,23 @@ class MainApp {
       return true;
     });
 
+    registerTypedHandler(IPC_CHANNELS.MISSION_STEP_ONCE, getChrome, () => {
+      AgentRuntime.getInstance().stepOnce();
+      return true;
+    });
+
+    registerTypedHandler(IPC_CHANNELS.APPROVAL_LIST, getChrome, () => {
+      return AgentRuntime.getInstance().getPendingApprovals();
+    });
+
+    registerTypedHandler<{ id: string; approved: boolean }, { ok: boolean; staleReason?: string }>(
+      IPC_CHANNELS.APPROVAL_RESOLVE,
+      getChrome,
+      async (req) => {
+        return AgentRuntime.getInstance().resolveApproval(String(req?.id || ''), Boolean(req?.approved));
+      }
+    );
+
     registerTypedHandler(IPC_CHANNELS.MISSION_CANCEL, getChrome, () => {
       AgentRuntime.getInstance().cancel();
       return true;
