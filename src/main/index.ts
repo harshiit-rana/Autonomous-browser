@@ -238,11 +238,14 @@ class MainApp {
     logger.info('Loading chrome renderer HTML', { rendererHtml, isMotionLab });
     this.window.loadFile(rendererHtml);
 
+    this.window.webContents.on('did-start-loading', () => {
+      this.viewManager?.resetRendererState();
+    });
+
     this.window.webContents.on('did-finish-load', () => {
       logger.info('Chrome renderer loaded successfully');
       // A fresh frames port for every chrome load (also after a renderer reload), ADR 0010.
       if (this.window && this.viewManager) {
-        this.viewManager.resetRendererState();
         const { port1, port2 } = new MessageChannelMain();
         this.viewManager.frameHub.attachPort(port1);
         this.window.webContents.postMessage(IPC_CHANNELS.FRAMES_PORT, null, [port2]);

@@ -1057,3 +1057,21 @@ body.dark-theme {
 .tl-insp-sec { margin-top: 6px; }
 .tl-insp-sec pre { white-space: pre-wrap; word-break: break-word; background: var(--bg-surface); padding: 6px; border-radius: 4px; font-size: 10px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+/* Responsive Compact Bottom-Sheet Layout (< 900px, #237 LIV-06) */
+body.compact-layout #main-workspace {
+  flex-direction: column;
+}
+body.compact-layout #pane-resizer {
+  display: none;
+}
+body.compact-layout #swarm-drawer {
+  width: 100% !important;
+  height: 240px;
+  border-left: none;
+  border-top: 1px solid var(--border);
+}
+body.compact-layout #swarm-drawer.closed {
+  height: 0;
+  overflow: hidden;
+}
