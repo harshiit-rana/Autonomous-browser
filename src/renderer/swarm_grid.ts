@@ -13,6 +13,12 @@ import type {
   GridSource, GridSourcesPayload, FramePortFrame, FramePortToMain, LayoutReport, LayoutRect, WorkerEventPayload
 } from '../ipc/contract.js';
 
+let sharedLayoutSeq = 0;
+export function nextLayoutSeq(): number {
+  sharedLayoutSeq += 1;
+  return sharedLayoutSeq;
+}
+
 export interface TileStats {
   frames: number;
   distinctHashes: number;
@@ -320,20 +326,22 @@ export class SwarmGrid {
 
   /** Sends `layout:report` and adjusts each tile's subscription to what it can show. */
   private report(): void {
+    if (!this.active) {
+      this.syncSubscriptions(new Set());
+      return;
+    }
     const viewport = this.rectOf(this.container);
     const tiles: { workerId: string; rect: LayoutRect }[] = [];
     const onScreen = new Set<string>();
-    if (this.active) {
-      for (const t of this.tiles.values()) {
-        const r = this.rectOf(t.frame);
-        // A native view cannot be clipped by the DOM: only tiles FULLY inside the scroll area get their live view.
-        const inside = r.width > 0 && r.height > 0 && r.x >= viewport.x - 0.5 && r.y >= viewport.y - 0.5 &&
-          r.x + r.width <= viewport.x + viewport.width + 0.5 && r.y + r.height <= viewport.y + viewport.height + 0.5;
-        if (inside) { tiles.push({ workerId: t.id, rect: r }); onScreen.add(t.id); }
-      }
+    for (const t of this.tiles.values()) {
+      const r = this.rectOf(t.frame);
+      // A native view cannot be clipped by the DOM: only tiles FULLY inside the scroll area get their live view.
+      const inside = r.width > 0 && r.height > 0 && r.x >= viewport.x - 0.5 && r.y >= viewport.y - 0.5 &&
+        r.x + r.width <= viewport.x + viewport.width + 0.5 && r.y + r.height <= viewport.y + viewport.height + 0.5;
+      if (inside) { tiles.push({ workerId: t.id, rect: r }); onScreen.add(t.id); }
     }
-    this.seq++;
-    void this.bridge.reportLayout?.({ seq: this.seq, dpr: window.devicePixelRatio || 1, mode: this.active ? 'grid' : 'stage', viewport, tiles });
+    this.seq = nextLayoutSeq();
+    void this.bridge.reportLayout?.({ seq: this.seq, dpr: window.devicePixelRatio || 1, mode: 'grid', viewport, tiles });
     this.syncSubscriptions(onScreen);
   }
 

@@ -32,6 +32,9 @@ export interface AppSettings {
   skipLowRiskPlanPreview: boolean;
   /** Motion level for Mission Control choreography (#234). Default 'full'. */
   motionMode: 'full' | 'reduced' | 'off';
+  /** Persisted chrome layout mode & drawer width (#237 LIV-06). */
+  layoutMode?: 'stage' | 'grid' | 'theatre';
+  drawerWidth?: number;
 }
 
 export const MAX_WORKERS_HARD_LIMIT = 8;
@@ -108,7 +111,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   verifierModel: '',
   maxWorkers: DEFAULT_MAX_WORKERS,
   skipLowRiskPlanPreview: false,
-  motionMode: 'full'
+  motionMode: 'full',
+  layoutMode: 'stage',
+  drawerWidth: 340
 };
 
 const logger = rootLogger.child('settings');

@@ -1119,3 +1119,21 @@ body.dark-theme {
   border: 1px solid rgba(255,255,255,0.12);
 }
 .approval-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
+/* Responsive Compact Bottom-Sheet Layout (< 900px, #237 LIV-06) */
+body.compact-layout #main-workspace {
+  flex-direction: column;
+}
+body.compact-layout #pane-resizer {
+  display: none;
+}
+body.compact-layout #swarm-drawer {
+  width: 100% !important;
+  height: 240px;
+  border-left: none;
+  border-top: 1px solid var(--border);
+}
+body.compact-layout #swarm-drawer.closed {
+  height: 0;
+  overflow: hidden;
+}

@@ -107,8 +107,8 @@
       </div>
     </div>
 
-    <!-- Draggable Pane Resizer (Issue #138) -->
-    <div id="pane-resizer" class="pane-resizer" title="Drag to resize drawer"></div>
+    <!-- Draggable Pane Resizer (Issues #138, #237) -->
+    <div id="pane-resizer" class="pane-resizer" tabindex="0" role="separator" aria-orientation="vertical" aria-label="Resize Mission Control drawer" title="Drag or use ArrowLeft/ArrowRight to resize drawer"></div>
 
     <!-- Swarm Mission Control Drawer -->
     <aside id="swarm-drawer" class="open">
@@ -198,7 +198,7 @@
   </main>
 
   <!-- 4. Plan Preview Modal (Issues #140, #228: Orchestrator plan preview with editable tasks) -->
-  <div id="plan-preview-modal" class="modal-overlay hidden">
+  <div id="plan-preview-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Mission Plan Preview">
     <div class="modal-card">
       <div class="modal-header">
         <h3>Mission Plan Preview</h3>
@@ -235,7 +235,7 @@
   </div>
 
   <!-- 5. Settings Modal (Issues #129, #133) -->
-  <div id="settings-modal" class="modal-overlay hidden">
+  <div id="settings-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="AI Agent & Model Settings">
     <div class="modal-card">
       <div class="modal-header">
         <h3>AI Agent & Model Settings</h3>
