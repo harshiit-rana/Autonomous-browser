@@ -269,3 +269,13 @@ Consolidated on `src/automation/flight_recorder.ts` (`MissionFlightRecorder`) an
 |---|---|---|
 | Per-frame retention background sweep | `MissionFlightRecorder` enforces the 200 MB per-mission cap on frame writes; cross-mission age-based retention deletion (`retentionDays`) is owned by #248 [SAF-02]. | Depends on #248 [SAF-02]. |
 | Blurred JPEG pixel synthesis on export | Export redacts all secret inputs/tokens in `recording.json` and omits frames associated with redacted password/secret steps (`screenshotBase64: undefined`); pixel-level Gaussian blur filter is not applied. | Redacting/omitting the frame prevents any secret leakage without adding native image-processing dependencies. |
+
+## Window & layout architecture (#237 LIV-06)
+
+Documented in `docs/adr/0012-chrome-layout.md`. `ViewManager.doRelayout()` now positions Stage, Theatre, and Compact native `WebContentsView`s from measured `#webview-viewport` rectangles (`layout:report` via `ResizeObserver`) using `window.getContentBounds()` and `roundRect`, hides native views while `role="dialog"` modals are open, activates bottom-sheet `.compact-layout` below `900 px`, supports keyboard `#pane-resizer` (`ArrowLeft`/`ArrowRight`), and persists `layoutMode` / `drawerWidth`. Not done, or only partly:
+
+| Item | Status | Reason / what covers it |
+|---|---|---|
+| Separate top-most overlay `WebContentsView` | Uses pattern (a) from #237 (`setVisible(false)` on native views while DOM modals are open) rather than hosting modals in a dedicated overlay `WebContentsView`. | Simpler single-DOM accessibility/focus management; zero native-view occlusion verified in E2E. |
+| Theatre follow-the-action camera pan | Theatre mode centers the active view with 24 px/12 px inset borders (`ViewManager.doRelayout`); dynamic smooth camera zoom/pan to cursor targets is not added. | Non-essential polish. |
+| Screen-reader focus trap inside modals | Modals have `role="dialog"` and `aria-modal="true"` plus `Escape` close; Tab cycling is not trapped to stay inside modal bounds. | Keyboard close works cleanly. |

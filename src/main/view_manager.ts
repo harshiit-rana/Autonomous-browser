@@ -9,7 +9,7 @@ import { TabGroupManager } from '../browser/tab_group_manager.js';
 import { PopupManager } from '../browser/popup_manager.js';
 import { ErrorPageRenderer } from '../browser/error_pages.js';
 import { FrameHub, electronFrameSource } from './frame_hub.js';
-import { parseLayoutReport, tilesById, tileZoomFactor } from './grid_layout.js';
+import { parseLayoutReport, tilesById, tileZoomFactor, roundRect } from './grid_layout.js';
 import { workerViews, WorkerViewRegistry, LiveWorkerView } from '../swarm/worker_view_registry.js';
 import type { WorkerEvent } from '../swarm/worker_host.js';
 import type { ExecutorPresence } from '../core/action_executor.js';
@@ -43,7 +43,6 @@ export class ViewManager {
   private tabs: Map<string, TabView> = new Map();
   private tabOrder: string[] = [];
   private activeTabId: string | null = null;
-  private topChromeHeight: number = 88;
   private drawerWidth: number = 320;
   private layoutMode: 'stage' | 'grid' | 'theatre' = 'stage';
   private isOverlayActive: boolean = false;
@@ -113,6 +112,7 @@ export class ViewManager {
 
   /** ADR 0012: a view that should not be seen is hidden with setVisible(false), never shrunk to 0x0. */
   private setViewVisible(view: WebContentsView, visible: boolean): void {
+    (view as any).__aegisVisible = visible;
     try { view.setVisible(visible); } catch {}
   }
 
@@ -524,7 +524,7 @@ export class ViewManager {
     if (!report) return false;
     this.lastReportSeq = report.seq;
     this.lastReport = report;
-    if (this.layoutMode === 'grid') this.relayout();
+    this.relayout();
     return true;
   }
 
@@ -583,14 +583,39 @@ export class ViewManager {
       return;
     }
 
-    const bounds = this.window.getBounds();
-    const contentWidth = Math.max(200, bounds.width - this.drawerWidth);
-    const contentHeight = Math.max(200, bounds.height - this.topChromeHeight);
+    const content = this.window.getContentBounds();
+    const reported = this.lastReport?.viewport;
+    const hasMeasured =
+      reported &&
+      reported.width >= 100 &&
+      reported.height >= 100 &&
+      reported.x >= 0 &&
+      reported.y >= 0;
+
+    const baseRect: LayoutRect = hasMeasured
+      ? roundRect({
+          x: Math.min(reported.x, Math.max(0, content.width - 100)),
+          y: Math.min(reported.y, Math.max(0, content.height - 100)),
+          width: Math.max(100, Math.min(reported.width, content.width - reported.x)),
+          height: Math.max(100, Math.min(reported.height, content.height - reported.y))
+        })
+      : {
+          x: 0,
+          y: 88,
+          width: Math.max(200, content.width - this.drawerWidth),
+          height: Math.max(200, content.height - 88)
+        };
+
     const stageRect: LayoutRect = this.layoutMode === 'theatre'
       // Centered cinematic view with focus borders
-      ? { x: 24, y: this.topChromeHeight + 12, width: Math.max(200, contentWidth - 48), height: Math.max(200, contentHeight - 24) }
-      // Standard Stage layout
-      : { x: 0, y: this.topChromeHeight, width: contentWidth, height: contentHeight };
+      ? {
+          x: baseRect.x + 24,
+          y: baseRect.y + 12,
+          width: Math.max(160, baseRect.width - 48),
+          height: Math.max(160, baseRect.height - 24)
+        }
+      // Standard Stage / Compact layout
+      : baseRect;
 
     const staged = this.stagedWorkerId ? this.workers.get(this.stagedWorkerId) : undefined;
     for (const tab of this.tabs.values()) {

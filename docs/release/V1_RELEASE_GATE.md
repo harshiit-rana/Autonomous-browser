@@ -1,13 +1,13 @@
 # Release Gate Status: **NOT READY (2 of 7 checks failing)**
 
-> Generated automatically by `scripts/release_gate.mjs` at 2026-11-28T09:45:48.049Z
-> Commit: `8f1ad79` | Working tree dirty: `true`
+> Generated automatically by `scripts/release_gate.mjs` at 2026-11-30T12:14:17.892Z
+> Commit: `3f293f7` | Working tree dirty: `true`
 
 ## Gate Measurements Summary Table
 
 | Check ID | Area / Description | Verification Command | Status | Measured Evidence / Notes |
 |---|---|---|---|---|
-| `typecheck` | TypeScript Compilation | `npx tsc -b` | **PASS** | Clean compile without errors in 7096ms |
+| `typecheck` | TypeScript Compilation | `npx tsc -b` | **PASS** | Clean compile without errors in 7236ms |
 | `unit` | Unit & Integration Test Manifest | `tests/manifest.json` | **PASS** | Pre-verified unit manifest (passed via caller verification) |
 | `reachability` | Reachability Policy & Orphan Allowlist | `node scripts/audit_reachability.mjs` | **FAIL** | 58 orphaned modules awaiting wiring in allowlist pending list |
 | `e2e` | Real-App Electron E2E Suite | `npm run test:e2e` | **PASS** | Real-app Playwright Electron E2E suite passed |

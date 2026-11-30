@@ -7,7 +7,7 @@ import { OmnibarParser } from '../ui/omnibar_parser.js';
 import { ChoreographyEngine, FrameBudgetMonitor, type MotionInputEvent, type MotionMode } from '../ui/motion_engine.js';
 import { HistoryPanel } from './history_panel.js';
 import { MissionTimeline, type TimelineFilter } from './timeline.js';
-import { SwarmGrid } from './swarm_grid.js';
+import { SwarmGrid, nextLayoutSeq } from './swarm_grid.js';
 import {
   TabState,
   TabsSnapshot,
@@ -332,10 +332,56 @@ export class BrowserApp {
       this.setLayout('theatre');
     });
 
-    // Draggable Resizer
+    const viewportEl = document.getElementById('webview-viewport');
+    const reportViewport = () => {
+      const compact = window.innerWidth < 900;
+      document.body.classList.toggle('compact-layout', compact);
+      if (!viewportEl || this.currentLayout === 'grid') return;
+      const r = viewportEl.getBoundingClientRect();
+      void aegis?.reportLayout?.({
+        seq: nextLayoutSeq(),
+        dpr: window.devicePixelRatio || 1,
+        mode: compact ? 'compact' : this.currentLayout,
+        viewport: { x: r.left, y: r.top, width: r.width, height: r.height },
+        tiles: []
+      });
+    };
+
+    if (viewportEl && typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => reportViewport()).observe(viewportEl);
+    }
+    window.addEventListener('resize', () => reportViewport());
+    window.addEventListener('load', () => reportViewport());
+    requestAnimationFrame(() => reportViewport());
+    reportViewport();
+
+    void aegis?.getSettings?.().then((res: any) => {
+      const s = res?.data || res;
+      if (typeof s?.drawerWidth === 'number' && s.drawerWidth >= 260 && s.drawerWidth <= 600) {
+        this.drawerWidth = s.drawerWidth;
+        this.swarmDrawer.style.width = `${s.drawerWidth}px`;
+      }
+      if (s?.layoutMode && ['stage', 'grid', 'theatre'].includes(s.layoutMode) && s.layoutMode !== this.currentLayout) {
+        this.setLayout(s.layoutMode, false);
+      }
+      reportViewport();
+    }).catch(() => {});
+
+    // Draggable & keyboard-accessible Resizer (#138, #237)
     this.paneResizer.addEventListener('mousedown', () => {
       this.isResizing = true;
       this.paneResizer.classList.add('active');
+    });
+
+    this.paneResizer.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const delta = e.key === 'ArrowLeft' ? 16 : -16;
+      this.drawerWidth = Math.max(260, Math.min(600, this.drawerWidth + delta));
+      this.swarmDrawer.style.width = `${this.drawerWidth}px`;
+      aegis?.toggleDrawer(true, this.drawerWidth);
+      void aegis?.updateSettings?.({ drawerWidth: this.drawerWidth });
+      reportViewport();
     });
 
     window.addEventListener('mousemove', (e: MouseEvent) => {
@@ -344,17 +390,19 @@ export class BrowserApp {
       this.drawerWidth = newWidth;
       this.swarmDrawer.style.width = `${newWidth}px`;
       aegis?.toggleDrawer(true, newWidth);
+      reportViewport();
     });
 
     window.addEventListener('mouseup', () => {
       if (this.isResizing) {
         this.isResizing = false;
         this.paneResizer.classList.remove('active');
+        void aegis?.updateSettings?.({ drawerWidth: this.drawerWidth });
       }
     });
   }
 
-  private setLayout(mode: 'stage' | 'grid' | 'theatre'): void {
+  private setLayout(mode: 'stage' | 'grid' | 'theatre', persist = true): void {
     this.currentLayout = mode;
     this.layoutStageBtn.classList.toggle('active', mode === 'stage');
     this.layoutGridBtn.classList.toggle('active', mode === 'grid');
@@ -362,9 +410,25 @@ export class BrowserApp {
 
     const aegis = (window as any).aegis;
     aegis?.setLayoutMode?.(mode);
+    if (persist) {
+      void aegis?.updateSettings?.({ layoutMode: mode });
+    }
 
     this.swarmGridContainer.classList.toggle('hidden', mode !== 'grid');
     this.swarmGrid.setActive(mode === 'grid');
+    if (mode !== 'grid') {
+      const viewportEl = document.getElementById('webview-viewport');
+      if (viewportEl) {
+        const r = viewportEl.getBoundingClientRect();
+        void aegis?.reportLayout?.({
+          seq: nextLayoutSeq(),
+          dpr: window.devicePixelRatio || 1,
+          mode: window.innerWidth < 900 ? 'compact' : mode,
+          viewport: { x: r.left, y: r.top, width: r.width, height: r.height },
+          tiles: []
+        });
+      }
+    }
   }
 
   // ==========================================
@@ -993,7 +1057,7 @@ export class BrowserApp {
     // Keyboard shortcuts (Issue #145: Accessibility & speed)
     window.addEventListener('keydown', (e: KeyboardEvent) => {
       const isCtrl = e.ctrlKey || e.metaKey;
-      if (isCtrl && e.key.toLowerCase() === 'k') {
+      if (isCtrl && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'l')) {
         e.preventDefault();
         this.omnibarInput.focus();
         this.omnibarInput.select();
