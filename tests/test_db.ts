@@ -524,7 +524,9 @@ function testRepos(): void {
   // memories / approvals / ledger
   const mid = r.memories.add({ kind: 'fact', content: 'c', chunks: [{ text: 'c1', embedding: [0.1, 0.2] }, { text: 'c2' }] });
   assert.strictEqual(r.memories.chunks(mid).length, 2);
-  assert.deepStrictEqual(r.memories.chunks(mid)[0].embedding, [0.1, 0.2]);
+  const emb = r.memories.chunks(mid)[0].embedding!;
+  assert.strictEqual(emb.length, 2);
+  assert.ok(Math.abs(emb[0] - 0.1) < 1e-6 && Math.abs(emb[1] - 0.2) < 1e-6);
   r.missions.upsertMission({ id: 'm3', prompt: 'p', model: 'm', state: 'running', stepCount: 0 });
   const aid = r.approvals.request('m3', { type: 'purchase', amount: 5 });
   assert.strictEqual(r.approvals.listPending().length, 1);

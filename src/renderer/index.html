@@ -79,6 +79,9 @@
       </svg>
     </button>
 
+    <!-- Memory Manager Button (#240) -->
+    <button id="memory-btn" class="icon-btn" title="Memory Manager" aria-label="Memory Manager">Mem</button>
+
     <!-- Settings Button -->
     <button id="settings-btn" class="icon-btn" title="AI Agent & Model Settings">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -321,6 +324,27 @@
       <div class="modal-footer">
         <button id="cancel-settings-btn" class="btn-secondary">Cancel</button>
         <button id="save-settings-btn" class="btn-primary">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Memory Manager Modal (#240 [PST-02]) -->
+  <div id="memory-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Memory Manager">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Memory Manager</h3>
+        <button id="close-memory-btn" class="icon-btn" title="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="memory-toolbar">
+          <input type="text" id="memory-search-input" class="input-dark" placeholder="Search memories (hybrid FTS5 + vector)..." />
+          <button id="memory-export-btn" class="btn-secondary" type="button">Export JSON</button>
+        </div>
+        <div class="memory-add-row">
+          <input type="text" id="memory-add-input" class="input-dark" placeholder="Add a user fact or preference..." />
+          <button id="memory-add-btn" class="btn-primary" type="button">Save</button>
+        </div>
+        <div id="memory-list" class="memory-list"></div>
       </div>
     </div>
   </div>

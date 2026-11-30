@@ -6,7 +6,7 @@
  * - Issue #91: AUTO-07 Smart Browser Cache & Offline RAG Pre-Warmer
  */
 
-import { MemoryStore } from '../memory/memory_store.js';
+import { MemoryService } from '../memory/service.js';
 import { SharedBlackboard } from '../swarm/blackboard.js';
 
 export interface ResearchPlan {
@@ -24,10 +24,10 @@ export interface ResearchFinding {
 }
 
 export class AutonomousResearchAgent {
-  private memory: MemoryStore;
+  private memory: MemoryService;
   private blackboard: SharedBlackboard;
 
-  constructor(memory: MemoryStore, blackboard: SharedBlackboard) {
+  constructor(memory: MemoryService, blackboard: SharedBlackboard) {
     this.memory = memory;
     this.blackboard = blackboard;
   }
@@ -47,14 +47,12 @@ export class AutonomousResearchAgent {
   /**
    * Pre-warms memory cache with research findings and posts to distributed blackboard.
    */
-  public recordFinding(finding: ResearchFinding): void {
-    // 1. Store in memory store with FTS5 and local embeddings
-    this.memory.recordPage({
-      url: finding.sourceUrl,
-      domain: new URL(finding.sourceUrl).hostname,
-      title: finding.title,
-      snippet: finding.summary,
-      fullText: finding.extractedFacts.join('\n')
+  public async recordFinding(finding: ResearchFinding): Promise<void> {
+    await this.memory.store({
+      kind: 'research',
+      content: `${finding.title}\n${finding.summary}\n${finding.extractedFacts.join('\n')}`,
+      source: 'page-derived',
+      url: finding.sourceUrl
     });
 
     // 2. Post facts onto shared blackboard

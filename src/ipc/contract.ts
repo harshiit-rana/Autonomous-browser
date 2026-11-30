@@ -481,6 +481,12 @@ export const IPC_CHANNELS = {
   MISSION_EVENTS_GET: 'mission:events_get',
   REPLAY_LOAD: 'replay:load',
   REPLAY_EXPORT: 'replay:export',
+  MEMORY_LIST: 'memory:list',
+  MEMORY_SEARCH: 'memory:search',
+  MEMORY_ADD: 'memory:add',
+  MEMORY_UPDATE: 'memory:update',
+  MEMORY_DELETE: 'memory:delete',
+  MEMORY_EXPORT: 'memory:export',
   DATA_EXPORT: 'data:export',
   DATA_IMPORT: 'data:import',
 

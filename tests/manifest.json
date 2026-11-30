@@ -13,6 +13,7 @@
   { "id": "security_m4", "cmd": "tsx tests/test_security_m4.ts", "area": "security" },
   { "id": "browser_m5", "cmd": "tsx tests/test_browser_m5.ts", "area": "browser" },
   { "id": "memory_data_m6", "cmd": "tsx tests/test_memory_data_m6.ts", "area": "memory" },
+  { "id": "memory_recall_eval", "cmd": "tsx tests/eval/memory_recall.ts", "area": "memory" },
   { "id": "platform_m7", "cmd": "tsx tests/test_platform_m7.ts", "area": "platform" },
   { "id": "assistant_m9", "cmd": "tsx tests/test_assistant_m9.ts", "area": "assistant" },
   { "id": "quality_m8", "cmd": "tsx tests/test_quality_m8.ts", "area": "quality" },

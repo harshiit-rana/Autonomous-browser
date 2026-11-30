@@ -15,6 +15,7 @@ import { PerceptionEngine, PageSnapshot } from './perception.js';
 import { BROWSER_TOOLS, ToolExecutor, ToolExecutionResult, AgentTabHost, ExtractionRecord, validateToolArgs } from './tools.js';
 import { ActionTaxonomy } from './errors.js';
 import { PromptRegistry, ActionLedger } from './steering_and_reversibility.js';
+import { MemoryService } from '../memory/service.js';
 import { ActionPolicyEngine, PolicyRule } from '../security/action_policy.js';
 import { PrivacyGovernor, PrivacyMode } from '../security/privacy_governor.js';
 import { PromptIsolationEngine } from '../security/prompt_isolation.js';
@@ -113,6 +114,7 @@ export interface AgentLoopDeps {
   missionDir?: string;
   usage?: UsageLedger;
   actionLedger?: ActionLedger;
+  memoryService?: MemoryService;
   /** Steering messages queued by the user since the last step. */
   drainSteering?: () => string[];
   /** Resolves when the mission is not paused. */
@@ -249,7 +251,17 @@ export class AgentLoop {
     if (!this.seeded) {
       this.seeded = true;
       const criteria = this.deps.brief?.successCriteria?.length ? `\nSuccess criteria:\n${this.deps.brief.successCriteria.map(c => `- ${c}`).join('\n')}` : '';
-      this.history.push({ role: 'user', content: `User Goal: ${this.deps.goal}${criteria}${this.deps.resumeNote ? `\n\n${this.deps.resumeNote}` : ''}` });
+      let memBlock = '';
+      if (this.deps.memoryService) {
+        try {
+          const hits = await this.deps.memoryService.search(this.deps.goal, { k: 5 });
+          memBlock = MemoryService.formatForPrompt(hits);
+        } catch {}
+      }
+      this.history.push({
+        role: 'user',
+        content: `User Goal: ${this.deps.goal}${criteria}${this.deps.resumeNote ? `\n\n${this.deps.resumeNote}` : ''}${memBlock ? `\n\n${memBlock}` : ''}`
+      });
     }
 
     // Budgets (step 7)

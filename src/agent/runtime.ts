@@ -29,6 +29,9 @@ import { PauseGate, QuestionQueue } from '../swarm/worker_coordination.js';
 import { MissionRecorder } from '../infrastructure/mission_recorder.js';
 import { MissionFlightRecorder } from '../automation/flight_recorder.js';
 import { EventLog } from './event_log.js';
+import { MemoryService } from '../memory/service.js';
+import { MemoriesRepo } from '../infrastructure/repos/safety_repo.js';
+import { getDb, hasDb } from '../infrastructure/db.js';
 import { AgentLoop, MissionBrief, UserQuestion, VerificationOutcome, LoopOutcome } from './agent_loop.js';
 import { AgentTabHost } from './tools.js';
 import { MissionState, MissionStateMachine, MissionStatusEvent, isTerminal } from './mission_state.js';
@@ -106,6 +109,7 @@ export class AgentRuntime {
   private pausePromiseResolve: (() => void) | null = null;
   private usageLedger: UsageLedger = new UsageLedger();
   private actionLedger: ActionLedger = new ActionLedger();
+  private memoryService: MemoryService | null = null;
   private steeringQueue: MidRunSteeringQueue = new MidRunSteeringQueue();
   private pendingQuestion: { question: MissionQuestionPayload; resolve: (a: string) => void; reject: (e: Error) => void } | null = null;
   private activeLoop: AgentLoop | null = null;
@@ -604,6 +608,13 @@ export class AgentRuntime {
     return this.actionLedger;
   }
 
+  public getMemoryService(): MemoryService | null {
+    if (!this.memoryService && hasDb()) {
+      this.memoryService = new MemoryService(new MemoriesRepo(getDb()));
+    }
+    return this.memoryService;
+  }
+
   // ------------------------------------------------------------------------------------------- tab crash (#226 step 5)
   private handleTabCrash(tabId: string, reason: string): void {
     const mission = this.activeMission;
@@ -977,6 +988,7 @@ export class AgentRuntime {
       missionDir: this.missionDir(mission.id),
       usage: this.usageLedger,
       actionLedger: this.actionLedger,
+      memoryService: this.getMemoryService() ?? undefined,
       resumeNote: resume ? buildResumeNote(resume) : undefined,
       stepDelayMs: this.deps.stepDelayMs,
       settleMaxMs: this.deps.settleMaxMs,

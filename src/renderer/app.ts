@@ -839,6 +839,11 @@ export class BrowserApp {
   // ==========================================
   private bindSettingsEvents(): void {
     this.settingsBtn.addEventListener('click', () => this.openSettings());
+    document.getElementById('memory-btn')?.addEventListener('click', () => this.openMemoryModal());
+    document.getElementById('close-memory-btn')?.addEventListener('click', () => this.closeMemoryModal());
+    document.getElementById('memory-add-btn')?.addEventListener('click', () => void this.addMemoryFromUi());
+    document.getElementById('memory-search-input')?.addEventListener('input', () => void this.refreshMemoryList());
+    document.getElementById('memory-export-btn')?.addEventListener('click', () => void this.exportMemoriesFromUi());
     this.closeSettingsBtn.addEventListener('click', () => this.closeSettings());
     this.cancelSettingsBtn.addEventListener('click', () => this.closeSettings());
     this.saveSettingsBtn.addEventListener('click', () => this.saveSettings());
@@ -860,6 +865,94 @@ export class BrowserApp {
     document.getElementById('test-anthropic-btn')?.addEventListener('click', () => this.testKey('anthropic'));
     document.getElementById('test-openai-btn')?.addEventListener('click', () => this.testKey('openai'));
     document.getElementById('test-ollama-btn')?.addEventListener('click', () => this.testKey('ollama'));
+  }
+
+  private async openMemoryModal(): Promise<void> {
+    const modal = document.getElementById('memory-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    (window as any).aegis?.setOverlayActive?.(true);
+    await this.refreshMemoryList();
+  }
+
+  private closeMemoryModal(): void {
+    const modal = document.getElementById('memory-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    (window as any).aegis?.setOverlayActive?.(false);
+  }
+
+  private async addMemoryFromUi(): Promise<void> {
+    const input = document.getElementById('memory-add-input') as HTMLInputElement | null;
+    const text = input?.value.trim() || '';
+    if (!text) return;
+    const aegis = (window as any).aegis;
+    await aegis?.addMemory?.(text, 'fact', 'user');
+    if (input) input.value = '';
+    await this.refreshMemoryList();
+  }
+
+  private async exportMemoriesFromUi(): Promise<void> {
+    const aegis = (window as any).aegis;
+    const res = await aegis?.exportMemories?.();
+    const json = typeof res?.data === 'string' ? res.data : (typeof res === 'string' ? res : '[]');
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'aegis-memories.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private async refreshMemoryList(): Promise<void> {
+    const listEl = document.getElementById('memory-list');
+    if (!listEl) return;
+    const query = (document.getElementById('memory-search-input') as HTMLInputElement | null)?.value.trim() || '';
+    const aegis = (window as any).aegis;
+    let items: any[] = [];
+    if (query) {
+      const res = await aegis?.searchMemories?.(query, 20);
+      const hits = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+      items = hits.map((h: any) => h.memory || h);
+    } else {
+      const res = await aegis?.listMemories?.(100);
+      items = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+    }
+    listEl.replaceChildren();
+    if (items.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state-text';
+      empty.textContent = query ? 'No matching memories.' : 'No memories stored yet.';
+      listEl.appendChild(empty);
+      return;
+    }
+    for (const m of items) {
+      const row = document.createElement('div');
+      row.className = 'memory-row';
+      row.dataset.memoryId = String(m.id || '');
+      const meta = document.createElement('div');
+      meta.className = 'memory-row-meta';
+      const badge = document.createElement('span');
+      const src = String(m.source || 'user');
+      badge.className = `memory-source-badge src-${src}${m.tainted ? ' tainted' : ''}`;
+      badge.textContent = m.tainted ? `${src} (tainted)` : src;
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'badge-btn danger';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', async () => {
+        await aegis?.deleteMemory?.(m.id);
+        await this.refreshMemoryList();
+      });
+      meta.append(badge, delBtn);
+
+      const content = document.createElement('div');
+      content.className = 'memory-row-content';
+      content.textContent = String(m.content || '');
+      row.append(meta, content);
+      listEl.appendChild(row);
+    }
   }
 
   private unverifiedKeyArmed = '';

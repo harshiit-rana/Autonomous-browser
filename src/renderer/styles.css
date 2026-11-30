@@ -1075,3 +1075,49 @@ body.compact-layout #swarm-drawer.closed {
   height: 0;
   overflow: hidden;
 }
+
+/* Memory Manager Modal (#240 [PST-02]) */
+.memory-toolbar, .memory-add-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.memory-toolbar .input-dark, .memory-add-row .input-dark {
+  flex: 1;
+}
+.memory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.memory-row {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid var(--border);
+}
+.memory-row-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.memory-source-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+}
+.memory-source-badge.tainted {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+.memory-row-content {
+  font-size: 12px;
+  color: var(--text-main);
+  word-break: break-word;
+}
