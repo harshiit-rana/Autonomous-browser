@@ -28,6 +28,10 @@
     "isReachable": true
   },
   {
+    "path": "agent/prompts/safety.ts",
+    "isReachable": true
+  },
+  {
     "path": "agent/runtime.ts",
     "isReachable": true
   },
@@ -645,7 +649,7 @@
   },
   {
     "path": "workspace/custom_instructions.ts",
-    "isReachable": false
+    "isReachable": true
   },
   {
     "path": "workspace/prompt_workspace.ts",

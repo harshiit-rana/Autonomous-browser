@@ -15,6 +15,7 @@ import { PerceptionEngine, PageSnapshot } from './perception.js';
 import { BROWSER_TOOLS, ToolExecutor, ToolExecutionResult, AgentTabHost, ExtractionRecord, validateToolArgs } from './tools.js';
 import { ActionTaxonomy } from './errors.js';
 import { PromptRegistry, ActionLedger } from './steering_and_reversibility.js';
+import { extractRegistrableDomain } from '../workspace/custom_instructions.js';
 import { MemoryService } from '../memory/service.js';
 import { ApprovalBroker, extractOriginHost } from './approval_broker.js';
 import { ActionPolicyEngine, PolicyRule } from '../security/action_policy.js';
@@ -106,6 +107,8 @@ export interface AgentLoopDeps {
   guardTool?: (name: string, args: Record<string, any>) => string | null;
   settings: AgentLoopSettings;
   brief?: MissionBrief;
+  disableCustomInstructions?: boolean;
+  profileId?: string;
   emit: AgentLoopEmitter;
   history: CanonicalMessage[];
   signal: AbortSignal;
@@ -188,6 +191,7 @@ export class AgentLoop {
   private readonly recentObservations: string[] = [];
   private readonly actionSignatures: string[] = [];
   private readonly knownTabIds = new Set<string>();
+  private lastRegistrableDomain: string | null = null;
   private nudges = 0;
   private verifierRejections = 0;
   private stuckHints = 0;
@@ -354,12 +358,32 @@ export class AgentLoop {
     emit.checkpoint?.(); // the page the model is about to be asked about is what a resume re-opens
 
     // Decide
+    const effective = PromptRegistry.getInstance().getEffectivePrompt(this.deps.systemPromptRole ?? 'actor', {
+      url: snapshot.url,
+      brief: this.deps.goal || undefined,
+      profileId: this.deps.profileId,
+      disableCustomInstructions: this.deps.disableCustomInstructions,
+    });
+    const regDomain = extractRegistrableDomain(snapshot.url || '');
+    if (this.lastRegistrableDomain !== regDomain) {
+      this.lastRegistrableDomain = regDomain;
+      emit.event?.('instructions_compiled', {
+        step,
+        url: snapshot.url,
+        registrableDomain: regDomain,
+        sources: effective.compiledStack.sources,
+        dropped: effective.compiledStack.dropped,
+        tokenEstimate: effective.compiledStack.tokenEstimate,
+        disabledCustom: effective.compiledStack.disabledCustom,
+      });
+    }
+
     let response: ModelResponse;
     try {
       response = await this.deps.provider.generate({
         messages: this.history,
         tools: this.tools,
-        systemPrompt: PromptRegistry.getInstance().getEffectivePrompt(this.deps.systemPromptRole ?? 'actor').systemPrompt + (this.deps.systemPromptSuffix ? `\n\n${this.deps.systemPromptSuffix}` : ''),
+        systemPrompt: effective.systemPrompt + (this.deps.systemPromptSuffix ? `\n\n${this.deps.systemPromptSuffix}` : ''),
         abortSignal: this.deps.signal,
         missionId: this.deps.missionId,
         stepId: `step_${step}`

@@ -89,6 +89,9 @@
     <!-- Templates Library Button (#242) -->
     <button id="templates-btn" class="icon-btn" title="Prompt & Template Library" aria-label="Prompt Templates">Tpl</button>
 
+    <!-- Custom Instructions Button (#243) -->
+    <button id="instructions-btn" class="icon-btn" title="Custom Instructions & Rules" aria-label="Custom Instructions">Rules</button>
+
     <!-- Settings Button -->
     <button id="settings-btn" class="icon-btn" title="AI Agent & Model Settings">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -157,6 +160,7 @@
         <div class="ws-toggles">
           <label><input type="checkbox" id="ws-no-purchase" /> No Purchase</label>
           <label><input type="checkbox" id="ws-no-submit" /> No Submit</label>
+          <label><input type="checkbox" id="ws-disable-instructions" /> Run without custom instructions</label>
           <span id="ws-token-estimate" class="ws-token-est">~0 tokens</span>
         </div>
         <div id="ws-undo-toast" class="ws-undo-toast hidden" role="status">
@@ -450,6 +454,54 @@
             <button id="tpl-run-btn" class="btn-primary" type="button">Run Template</button>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5b. Custom Instructions & Inspector Modal (#243 [WSP-03]) -->
+  <div id="instructions-modal" class="modal-overlay hidden">
+    <div class="modal-card" style="width:min(760px,94vw);">
+      <div class="modal-header">
+        <h3>Custom Instructions &amp; Effective Stack Inspector</h3>
+        <button id="close-instructions-btn" class="icon-btn" title="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="instr-error" class="settings-notice hidden" role="alert"></div>
+        <div class="ws-fields-grid">
+          <select id="instr-scope-select" class="input-dark">
+            <option value="global">Global</option>
+            <option value="profile">Profile</option>
+            <option value="site">Site (eTLD+1 / Path)</option>
+          </select>
+          <input id="instr-domain-input" class="input-dark" type="text" placeholder="Domain (e.g. example.co.uk)" />
+          <input id="instr-glob-input" class="input-dark" type="text" placeholder="Path glob (optional, e.g. /checkout/*)" />
+          <input id="instr-priority-input" class="input-dark" type="number" value="10" placeholder="Priority" />
+        </div>
+        <div class="memory-add-row" style="margin-top:8px;">
+          <input id="instr-text-input" class="input-dark" type="text" placeholder="Add narrowing rule (never widens approvals/spend/safety)..." />
+          <button id="instr-add-btn" class="btn-primary" type="button">Add Rule</button>
+        </div>
+
+        <div class="instr-budget-row">
+          <span id="instr-budget-label" class="field-hint">Budget: 0 / 4000 chars (~0 tokens)</span>
+          <div class="instr-budget-track"><div id="instr-budget-fill" class="instr-budget-fill" style="width:0%"></div></div>
+        </div>
+
+        <div id="instr-pending-box" class="hidden" style="margin-top:8px;">
+          <h4>Pending Proposals / Imports</h4>
+          <div id="instr-pending-list" class="memory-list"></div>
+        </div>
+
+        <h4 style="margin-top:10px;">Active &amp; Saved Rules</h4>
+        <div id="instr-rules-list" class="memory-list"></div>
+
+        <h4 style="margin-top:10px;">Effective Instructions Inspector</h4>
+        <div class="memory-add-row">
+          <input id="instr-inspect-url" class="input-dark" type="text" placeholder="Target URL (e.g. https://shop.example.co.uk/checkout/1)" />
+          <button id="instr-inspect-btn" class="btn-secondary" type="button">Inspect Stack</button>
+        </div>
+        <pre id="instr-inspector-stack" class="tpl-preview"></pre>
+        <div id="instr-inspector-dropped" class="field-hint"></div>
       </div>
     </div>
   </div>

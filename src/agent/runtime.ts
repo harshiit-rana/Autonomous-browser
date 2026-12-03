@@ -61,6 +61,7 @@ export interface Mission {
   error?: string;
   evidenceCollected: string[];
   brief?: MissionBrief;
+  disableCustomInstructions?: boolean;
   verification?: VerificationOutcome;
 }
 
@@ -93,6 +94,7 @@ interface LaunchOptions {
   resume?: MissionCheckpoint;
   approvedPlan?: MissionDecompositionPlan;
   approvedMode?: 'single' | 'swarm';
+  disableCustomInstructions?: boolean;
 }
 
 /**
@@ -229,9 +231,13 @@ export class AgentRuntime {
     prompt: string,
     modelName?: string,
     brief?: MissionBrief,
-    options?: { approvedPlan?: MissionDecompositionPlan; approvedMode?: 'single' | 'swarm' }
+    options?: { approvedPlan?: MissionDecompositionPlan; approvedMode?: 'single' | 'swarm'; disableCustomInstructions?: boolean }
   ): Promise<{ ok: boolean; missionId?: string; error?: string; code?: 'MODEL_NOT_CONFIGURED' | 'MISSION_ACTIVE'; provider?: ModelProviderId }> {
-    return this.launch(prompt, modelName, brief, { approvedPlan: options?.approvedPlan, approvedMode: options?.approvedMode });
+    return this.launch(prompt, modelName, brief, {
+      approvedPlan: options?.approvedPlan,
+      approvedMode: options?.approvedMode,
+      disableCustomInstructions: options?.disableCustomInstructions,
+    });
   }
 
   private async launch(prompt: string, modelName: string | undefined, brief: MissionBrief | undefined, opts: LaunchOptions = {}): Promise<{ ok: boolean; missionId?: string; error?: string; code?: 'MODEL_NOT_CONFIGURED' | 'MISSION_ACTIVE'; provider?: ModelProviderId }> {
@@ -294,7 +300,8 @@ export class AgentRuntime {
       history: [],
       tabId: targetTab.id,
       evidenceCollected: [],
-      brief
+      brief,
+      disableCustomInstructions: opts.disableCustomInstructions
     };
     this.activeMission = mission;
     this.machine = this.newMachine(mission);
@@ -1084,6 +1091,7 @@ export class AgentRuntime {
       verifier,
       settings: { privacyMode: settings.privacyMode, policyRules: settings.policyRules, maxSteps: settings.maxSteps, maxCostUSD: settings.maxCostUSD },
       brief: mission.brief,
+      disableCustomInstructions: mission.disableCustomInstructions,
       history: mission.history,
       signal,
       tabs: this.tabHost(),

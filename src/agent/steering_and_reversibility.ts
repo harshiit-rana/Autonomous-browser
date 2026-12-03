@@ -8,6 +8,11 @@
 
 import { rootLogger } from '../infrastructure/logger.js';
 import { ViewManager } from '../main/view_manager.js';
+import {
+  InstructionManager,
+  CompiledInstructions,
+  LOCKED_SAFETY_LAYER,
+} from '../workspace/custom_instructions.js';
 
 const logger = rootLogger.child('steering-reversibility');
 
@@ -155,10 +160,19 @@ export class PromptRegistry {
     return { ok: true };
   }
 
-  public getEffectivePrompt(role: string = 'actor'): {
+  public getEffectivePrompt(
+    role: string = 'actor',
+    context?: {
+      url?: string;
+      brief?: string;
+      profileId?: string;
+      disableCustomInstructions?: boolean;
+    },
+  ): {
     systemPrompt: string;
     lockedSectionsCount: number;
     estimatedTokens: number;
+    compiledStack: CompiledInstructions;
   } {
     const def = this.rolePrompts.get(role) || this.rolePrompts.get('actor')!;
     const parts: string[] = [];
@@ -168,6 +182,16 @@ export class PromptRegistry {
       parts.push(`=== ${section.title} ===\n${section.content}`);
       if (section.isLocked) lockedCount++;
     }
+
+    const compiledStack = InstructionManager.getInstance().compileInstructions(
+      context?.url,
+      context?.brief,
+      {
+        profileId: context?.profileId,
+        disableCustomInstructions: context?.disableCustomInstructions,
+      },
+    );
+    parts.push(`=== Locked Safety & Layered Instructions ===\n${compiledStack.text || LOCKED_SAFETY_LAYER}`);
 
     const overlay = this.userOverlays.get(role);
     if (overlay) {
@@ -180,7 +204,8 @@ export class PromptRegistry {
     return {
       systemPrompt,
       lockedSectionsCount: lockedCount,
-      estimatedTokens
+      estimatedTokens,
+      compiledStack,
     };
   }
 }

@@ -1,8 +1,8 @@
 {
   "total": 117,
   "verified": 1,
-  "partial": 75,
-  "notInApp": 41,
+  "partial": 76,
+  "notInApp": 40,
   "issues": [
     {
       "number": 101,
@@ -2558,12 +2558,12 @@
       "number": 208,
       "title": "[WKS-03] Custom instructions: layered global / profile / site / mission rules with precedence and an \"effective instructions\" inspector",
       "kind": "code",
-      "result": "not-in-app",
+      "result": "partial",
       "evidence": [
         {
           "path": "src/workspace/custom_instructions.ts",
           "type": "module",
-          "reachable": false
+          "reachable": true
         },
         {
           "path": "tests/test_workspace_and_motion.ts",
