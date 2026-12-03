@@ -59,6 +59,7 @@ export interface MissionStartRequest {
   prompt: string;
   model?: string;
   options?: Record<string, any>;
+  disableCustomInstructions?: boolean;
 }
 
 /**
@@ -524,6 +525,12 @@ export const IPC_CHANNELS = {
   TEMPLATES_IMPORT: 'templates:import',
   TEMPLATES_EXPORT: 'templates:export',
   TEMPLATES_BATCH_RUN: 'templates:batch_run',
+  INSTRUCTIONS_LIST: 'instructions:list',
+  INSTRUCTIONS_ADD: 'instructions:add',
+  INSTRUCTIONS_TOGGLE: 'instructions:toggle',
+  INSTRUCTIONS_REMOVE: 'instructions:remove',
+  INSTRUCTIONS_APPROVE: 'instructions:approve',
+  INSTRUCTIONS_COMPILE_PREVIEW: 'instructions:compile_preview',
   DATA_EXPORT: 'data:export',
   DATA_IMPORT: 'data:import',
   WORKSPACE_DRAFT_GET: 'workspace:draft:get',

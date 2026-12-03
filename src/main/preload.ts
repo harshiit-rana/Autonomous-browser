@@ -145,6 +145,18 @@ contextBridge.exposeInMainWorld('aegis', {
     ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_EXPORT),
   runTemplateBatch: (templateId: string, csv: string, model?: string, dryRun?: boolean) =>
     ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_BATCH_RUN, { templateId, csv, model, dryRun }),
+  listInstructions: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.INSTRUCTIONS_LIST),
+  addInstruction: (rule: any) =>
+    ipcRenderer.invoke(IPC_CHANNELS.INSTRUCTIONS_ADD, { rule }),
+  toggleInstruction: (id: string, enabled: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.INSTRUCTIONS_TOGGLE, { id, enabled }),
+  removeInstruction: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.INSTRUCTIONS_REMOVE, { id }),
+  approveInstruction: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.INSTRUCTIONS_APPROVE, { id }),
+  compileInstructionsPreview: (url?: string, brief?: string, disableCustomInstructions?: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.INSTRUCTIONS_COMPILE_PREVIEW, { url, brief, disableCustomInstructions }),
 
   // Settings & Credentials (Issue #133)
   getSettings: () =>

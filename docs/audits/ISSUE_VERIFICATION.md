@@ -6,8 +6,8 @@ Owner: [#222 - TRU-04](https://github.com/harshiit-rana/Autonomous-browser/issue
 
 - Total audited: **117**
 - Verified in the running app: **1**
-- Partial: **75**
-- Not in app: **41**
+- Partial: **76**
+- Not in app: **40**
 
 ## How rows are computed
 
@@ -131,7 +131,7 @@ Old issues stay closed as history. Each non-verified row names the open program 
 | #205 | [EDG-05] Edge-case catalogue E - model & agent-loop failure modes | `tests/test_edge_cases.ts` (in npm test)<br>`docs/edge-cases/EDGE_CASE_CATALOGUE.md` | Catalogue; per-case behaviour not verified in the app. | `not-in-app` | [#255](https://github.com/harshiit-rana/Autonomous-browser/issues/255) |
 | #206 | [WKS-01] Prompt Workspace: a dedicated, persistent surface for writing, structuring and steering missions | `src/workspace/prompt_workspace.ts` (orphaned)<br>`tests/test_workspace_and_motion.ts` (in npm test) | Module is orphaned; no workspace UI exists. | `not-in-app` | [#241](https://github.com/harshiit-rana/Autonomous-browser/issues/241) |
 | #207 | [WKS-02] Prompt & template library: saved prompts, variables, folders, versions, import/export, starter pack | `src/workspace/template_library.ts` (orphaned)<br>`tests/test_workspace_and_motion.ts` (in npm test) | Module is orphaned; no library UI. | `not-in-app` | [#242](https://github.com/harshiit-rana/Autonomous-browser/issues/242) |
-| #208 | [WKS-03] Custom instructions: layered global / profile / site / mission rules with precedence and an "effective instructions" inspector | `src/workspace/custom_instructions.ts` (orphaned)<br>`tests/test_workspace_and_motion.ts` (in npm test) | Module is orphaned; seeds demo rules. | `not-in-app` | [#243](https://github.com/harshiit-rana/Autonomous-browser/issues/243) |
+| #208 | [WKS-03] Custom instructions: layered global / profile / site / mission rules with precedence and an "effective instructions" inspector | `src/workspace/custom_instructions.ts` (reachable)<br>`tests/test_workspace_and_motion.ts` (in npm test) | Module is orphaned; seeds demo rules. | `partial` | [#243](https://github.com/harshiit-rana/Autonomous-browser/issues/243) |
 | #209 | [WKS-04] System-prompt and per-role prompt management: versioned defaults, safe overrides, A/B and eval gating | `src/agent/steering_and_reversibility.ts` (reachable)<br>`src/agent/runtime.ts` (reachable)<br>`tests/test_steering_and_reversibility.ts` (in npm test) | PromptRegistry is used by runtime but has no UI, versioning store or eval gate. | `partial` | [#245](https://github.com/harshiit-rana/Autonomous-browser/issues/245) |
 | #210 | [WKS-05] Conversation threads: follow-ups, refinement, fork/branch, history, search, export | `src/workspace/conversation_threads.ts` (orphaned)<br>`tests/test_workspace_and_motion.ts` (in npm test) | Module is orphaned; no thread UI. | `not-in-app` | [#244](https://github.com/harshiit-rana/Autonomous-browser/issues/244) |
 | #211 | [WKS-06] Mid-run steering: messages to a running mission - queue vs interrupt, plan revision, and behaviour while paused / approving / acting | `src/agent/steering_and_reversibility.ts` (reachable)<br>`src/ipc/contract.ts` (reachable)<br>`tests/test_steering_and_reversibility.ts` (in npm test) | steer channel exists; no steering UI verified. | `partial` | [#238](https://github.com/harshiit-rana/Autonomous-browser/issues/238), [#244](https://github.com/harshiit-rana/Autonomous-browser/issues/244) |

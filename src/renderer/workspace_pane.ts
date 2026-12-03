@@ -20,6 +20,7 @@ export class PromptWorkspacePane {
   private autonomySelect: HTMLSelectElement;
   private noPurchaseChk: HTMLInputElement;
   private noSubmitChk: HTMLInputElement;
+  private disableInstructionsChk: HTMLInputElement | null;
   private sendModeSelect: HTMLSelectElement;
   private tokenEstimateEl: HTMLElement;
   private safetyNoticeEl: HTMLElement;
@@ -62,6 +63,7 @@ export class PromptWorkspacePane {
     this.autonomySelect = document.getElementById('ws-autonomy-select') as HTMLSelectElement;
     this.noPurchaseChk = document.getElementById('ws-no-purchase') as HTMLInputElement;
     this.noSubmitChk = document.getElementById('ws-no-submit') as HTMLInputElement;
+    this.disableInstructionsChk = document.getElementById('ws-disable-instructions') as HTMLInputElement | null;
     this.sendModeSelect = document.getElementById('ws-send-mode') as HTMLSelectElement;
     this.tokenEstimateEl = document.getElementById('ws-token-estimate') as HTMLElement;
     this.safetyNoticeEl = document.getElementById('ws-safety-notice') as HTMLElement;
@@ -118,6 +120,7 @@ export class PromptWorkspacePane {
     this.autonomySelect.addEventListener('change', onFieldChange);
     this.noPurchaseChk.addEventListener('change', onFieldChange);
     this.noSubmitChk.addEventListener('change', onFieldChange);
+    this.disableInstructionsChk?.addEventListener('change', onFieldChange);
 
     this.goalInput.addEventListener('keydown', (e) => {
       if (e.isComposing) return;
@@ -175,6 +178,7 @@ export class PromptWorkspacePane {
       .filter(Boolean);
     this.brief.constraints.noPurchase = this.noPurchaseChk.checked;
     this.brief.constraints.noSubmit = this.noSubmitChk.checked;
+    (this.brief as any).disableCustomInstructions = Boolean(this.disableInstructionsChk?.checked);
     this.brief.successCriteria = this.criteriaInput.value
       .split(';')
       .map(s => s.trim())
@@ -203,6 +207,9 @@ export class PromptWorkspacePane {
       this.criteriaInput.value = (this.brief.successCriteria || []).join('; ');
       this.outputSelect.value = this.brief.outputFormat?.kind || 'markdown';
       this.autonomySelect.value = this.brief.autonomy || 'ask_risky';
+      if (this.disableInstructionsChk) {
+        this.disableInstructionsChk.checked = Boolean((this.brief as any).disableCustomInstructions);
+      }
       this.noPurchaseChk.checked = Boolean(this.brief.constraints?.noPurchase);
       this.noSubmitChk.checked = Boolean(this.brief.constraints?.noSubmit);
       this.renderChips();

@@ -971,6 +971,10 @@ export class BrowserApp {
     document.getElementById('memory-btn')?.addEventListener('click', () => this.openMemoryModal());
     document.getElementById('templates-btn')?.addEventListener('click', () => this.openTemplatesModal());
     document.getElementById('close-templates-btn')?.addEventListener('click', () => this.closeTemplatesModal());
+    document.getElementById('instructions-btn')?.addEventListener('click', () => void this.openInstructionsModal());
+    document.getElementById('close-instructions-btn')?.addEventListener('click', () => this.closeInstructionsModal());
+    document.getElementById('instr-add-btn')?.addEventListener('click', () => void this.addInstructionFromUi());
+    document.getElementById('instr-inspect-btn')?.addEventListener('click', () => void this.refreshInstructionInspector());
     document.getElementById('tpl-search-input')?.addEventListener('input', () => void this.refreshTemplatesList());
     document.getElementById('tpl-import-btn')?.addEventListener('click', () => void this.importTemplatesFromUi());
     document.getElementById('tpl-export-btn')?.addEventListener('click', () => void this.exportTemplatesFromUi());
@@ -1029,6 +1033,179 @@ export class BrowserApp {
     if (!modal) return;
     modal.classList.add('hidden');
     (window as any).aegis?.setOverlayActive?.(false);
+  }
+
+  private async openInstructionsModal(): Promise<void> {
+    const modal = document.getElementById('instructions-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    (window as any).aegis?.setOverlayActive?.(true);
+    await this.refreshInstructionsModal();
+  }
+
+  private closeInstructionsModal(): void {
+    const modal = document.getElementById('instructions-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    (window as any).aegis?.setOverlayActive?.(false);
+  }
+
+  private async refreshInstructionsModal(): Promise<void> {
+    const res = await (window as any).aegis?.listInstructions?.();
+    const rules: any[] = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+    const pendingBox = document.getElementById('instr-pending-box');
+    const pendingList = document.getElementById('instr-pending-list');
+    const rulesList = document.getElementById('instr-rules-list');
+
+    const pending = rules.filter((r) => r.status === 'pending');
+    const active = rules.filter((r) => r.status !== 'pending');
+
+    if (pendingBox && pendingList) {
+      pendingList.innerHTML = '';
+      if (pending.length === 0) {
+        pendingBox.classList.add('hidden');
+      } else {
+        pendingBox.classList.remove('hidden');
+        for (const r of pending) {
+          const row = document.createElement('div');
+          row.className = 'memory-row';
+          row.innerHTML = `<div class="memory-row-head"><span class="badge">[${r.author}] ${r.scope}${r.targetDomain ? `:${r.targetDomain}` : ''}</span></div><div class="memory-row-body"></div>`;
+          (row.querySelector('.memory-row-body') as HTMLElement).textContent = r.ruleText;
+          const actions = document.createElement('div');
+          actions.className = 'memory-row-actions';
+          const approveBtn = document.createElement('button');
+          approveBtn.type = 'button';
+          approveBtn.className = 'btn-primary';
+          approveBtn.textContent = 'Approve';
+          approveBtn.addEventListener('click', async () => {
+            await (window as any).aegis?.approveInstruction?.(r.id);
+            await this.refreshInstructionsModal();
+          });
+          const rejectBtn = document.createElement('button');
+          rejectBtn.type = 'button';
+          rejectBtn.className = 'btn-secondary';
+          rejectBtn.textContent = 'Reject';
+          rejectBtn.addEventListener('click', async () => {
+            await (window as any).aegis?.removeInstruction?.(r.id);
+            await this.refreshInstructionsModal();
+          });
+          actions.append(approveBtn, rejectBtn);
+          row.appendChild(actions);
+          pendingList.appendChild(row);
+        }
+      }
+    }
+
+    if (rulesList) {
+      rulesList.innerHTML = '';
+      if (active.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state-text';
+        empty.textContent = 'No user rules configured. Only the locked safety layer is active.';
+        rulesList.appendChild(empty);
+      } else {
+        for (const r of active) {
+          const row = document.createElement('div');
+          row.className = 'memory-row';
+          const head = document.createElement('div');
+          head.className = 'memory-row-head';
+          head.textContent = `[${r.scope}] ${r.targetDomain || ''}${r.pathGlob ? r.pathGlob : ''} (p=${r.priority})`;
+          const body = document.createElement('div');
+          body.className = 'memory-row-body';
+          body.textContent = r.ruleText;
+          const actions = document.createElement('div');
+          actions.className = 'memory-row-actions';
+          const toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.className = 'btn-secondary';
+          toggleBtn.textContent = r.enabled ? 'Disable' : 'Enable';
+          toggleBtn.addEventListener('click', async () => {
+            await (window as any).aegis?.toggleInstruction?.(r.id, !r.enabled);
+            await this.refreshInstructionsModal();
+          });
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-secondary';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', async () => {
+            await (window as any).aegis?.removeInstruction?.(r.id);
+            await this.refreshInstructionsModal();
+          });
+          actions.append(toggleBtn, delBtn);
+          row.append(head, body, actions);
+          rulesList.appendChild(row);
+        }
+      }
+    }
+
+    await this.refreshInstructionInspector();
+  }
+
+  private async addInstructionFromUi(): Promise<void> {
+    const scopeEl = document.getElementById('instr-scope-select') as HTMLSelectElement | null;
+    const domainEl = document.getElementById('instr-domain-input') as HTMLInputElement | null;
+    const globEl = document.getElementById('instr-glob-input') as HTMLInputElement | null;
+    const prioEl = document.getElementById('instr-priority-input') as HTMLInputElement | null;
+    const textEl = document.getElementById('instr-text-input') as HTMLInputElement | null;
+    const errEl = document.getElementById('instr-error');
+    const ruleText = textEl?.value.trim() || '';
+    if (!ruleText) return;
+
+    const res = await (window as any).aegis?.addInstruction?.({
+      scope: (scopeEl?.value as any) || 'global',
+      targetDomain: domainEl?.value.trim() || undefined,
+      pathGlob: globEl?.value.trim() || undefined,
+      priority: Number(prioEl?.value || 10),
+      ruleText,
+      enabled: true,
+    });
+    const data = res?.data || res;
+    if (errEl) {
+      if (!data?.ok) {
+        errEl.textContent = data?.error || 'Rule rejected.';
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.classList.add('hidden');
+        if (textEl) textEl.value = '';
+      }
+    }
+    await this.refreshInstructionsModal();
+  }
+
+  private async refreshInstructionInspector(): Promise<void> {
+    const urlInput = document.getElementById('instr-inspect-url') as HTMLInputElement | null;
+    const stackEl = document.getElementById('instr-inspector-stack');
+    const droppedEl = document.getElementById('instr-inspector-dropped');
+    const budgetLabel = document.getElementById('instr-budget-label');
+    const budgetFill = document.getElementById('instr-budget-fill') as HTMLElement | null;
+    const disableChk = document.getElementById('ws-disable-instructions') as HTMLInputElement | null;
+
+    const res = await (window as any).aegis?.compileInstructionsPreview?.(
+      urlInput?.value.trim() || undefined,
+      undefined,
+      Boolean(disableChk?.checked),
+    );
+    const compiled = res?.data || res;
+    if (!compiled) return;
+
+    const usedChars = (compiled.text || '').length;
+    const maxChars = compiled.budgetChars || 4000;
+    const pct = Math.min(100, Math.round((usedChars / maxChars) * 100));
+    if (budgetLabel) {
+      budgetLabel.textContent = `Budget: ${usedChars} / ${maxChars} chars (~${compiled.tokenEstimate ?? 0} tokens)`;
+    }
+    if (budgetFill) {
+      budgetFill.style.width = `${pct}%`;
+    }
+    if (stackEl) {
+      stackEl.textContent = compiled.text || '';
+    }
+    if (droppedEl) {
+      const drops: any[] = compiled.dropped || [];
+      droppedEl.textContent = drops.length > 0
+        ? `Dropped: ${drops.map((d) => `${d.ruleId} (${d.reason})`).join(', ')}`
+        : 'Dropped: none';
+    }
   }
 
   private async importTemplatesFromUi(): Promise<void> {

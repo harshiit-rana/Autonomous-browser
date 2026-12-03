@@ -677,6 +677,39 @@ class MainApp {
       }
     );
 
+    // Custom Instructions (#243 [WSP-03])
+    registerTypedHandler<void, any>(IPC_CHANNELS.INSTRUCTIONS_LIST, getChrome, () => {
+      const { InstructionManager } = require('../workspace/custom_instructions.js');
+      return InstructionManager.getInstance().getRules();
+    });
+    registerTypedHandler<{ rule: any }, any>(IPC_CHANNELS.INSTRUCTIONS_ADD, getChrome, (req) => {
+      const { InstructionManager } = require('../workspace/custom_instructions.js');
+      return InstructionManager.getInstance().addRule(req?.rule || {});
+    });
+    registerTypedHandler<{ id: string; enabled: boolean }, boolean>(IPC_CHANNELS.INSTRUCTIONS_TOGGLE, getChrome, (req) => {
+      const { InstructionManager } = require('../workspace/custom_instructions.js');
+      return InstructionManager.getInstance().setRuleEnabled(String(req?.id || ''), Boolean(req?.enabled));
+    });
+    registerTypedHandler<{ id: string }, boolean>(IPC_CHANNELS.INSTRUCTIONS_REMOVE, getChrome, (req) => {
+      const { InstructionManager } = require('../workspace/custom_instructions.js');
+      return InstructionManager.getInstance().removeRule(String(req?.id || ''));
+    });
+    registerTypedHandler<{ id: string }, any>(IPC_CHANNELS.INSTRUCTIONS_APPROVE, getChrome, (req) => {
+      const { InstructionManager } = require('../workspace/custom_instructions.js');
+      return InstructionManager.getInstance().approvePendingRule(String(req?.id || ''));
+    });
+    registerTypedHandler<{ url?: string; brief?: string; disableCustomInstructions?: boolean }, any>(
+      IPC_CHANNELS.INSTRUCTIONS_COMPILE_PREVIEW,
+      getChrome,
+      (req) => {
+        const { InstructionManager } = require('../workspace/custom_instructions.js');
+        const activeUrl = req?.url || this.viewManager?.getActiveTab()?.view?.webContents?.getURL() || undefined;
+        return InstructionManager.getInstance().compileInstructions(activeUrl, req?.brief, {
+          disableCustomInstructions: Boolean(req?.disableCustomInstructions),
+        });
+      }
+    );
+
     // Prompt Workspace (#241 [WSP-01])
     registerTypedHandler<{ id?: string }, any>(IPC_CHANNELS.WORKSPACE_DRAFT_GET, getChrome, (req) => {
       const { PromptWorkspaceManager } = require('../workspace/prompt_workspace.js');
@@ -733,7 +766,8 @@ class MainApp {
           } as any,
           {
             approvedPlan: req.approvedPlan,
-            approvedMode: req.approvedMode
+            approvedMode: req.approvedMode,
+            disableCustomInstructions: Boolean(brief?.disableCustomInstructions)
           }
         );
         return { ok: r.ok, missionId: r.missionId, code: r.code, error: r.error };
