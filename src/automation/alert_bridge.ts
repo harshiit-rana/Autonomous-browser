@@ -1,13 +1,11 @@
 /**
- * Project Aegis - Headless WhatsApp & Messaging Alert Bridge
- * 
- * Implements:
- * - Issue #82: DATA-06 Headless WhatsApp & Messaging Alert Bridge
+ * Project Aegis - Notification & Generic HMAC Webhook Alert Bridge (#246 [WSP-06])
  */
 
+import * as crypto from 'node:crypto';
+
 export interface AlertMessage {
-  channel: 'telegram' | 'whatsapp' | 'discord' | 'slack' | 'webhook';
-  recipient?: string;
+  channel: 'os_notification' | 'webhook';
   title: string;
   body: string;
   actionUrl?: string;
@@ -16,8 +14,8 @@ export interface AlertMessage {
 
 export interface AlertChannelConfig {
   channel: AlertMessage['channel'];
-  webhookUrl: string;
-  authToken?: string;
+  webhookUrl?: string;
+  hmacSecret?: string;
 }
 
 export class MessagingAlertBridge {
@@ -27,36 +25,49 @@ export class MessagingAlertBridge {
     this.channels.set(id, config);
   }
 
-  /**
-   * Sends an alert notification through the specified configured channel.
-   */
+  public static signPayload(payloadJson: string, secret: string): string {
+    return 'sha256=' + crypto.createHmac('sha256', secret).update(payloadJson).digest('hex');
+  }
+
   public async sendAlert(channelId: string, alert: Omit<AlertMessage, 'timestamp'>): Promise<boolean> {
     const config = this.channels.get(channelId);
     if (!config) {
-      console.warn(`[AlertBridge] Channel "${channelId}" not configured.`);
       return false;
     }
 
     const payload = {
       ...alert,
-      timestamp: Date.now()
+      timestamp: Date.now(),
     };
 
-    try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (config.authToken) {
-        headers['Authorization'] = `Bearer ${config.authToken}`;
-      }
+    if (config.channel === 'os_notification') {
+      try {
+        const { Notification } = require('electron');
+        if (Notification?.isSupported?.()) {
+          new Notification({ title: payload.title, body: payload.body }).show();
+          return true;
+        }
+      } catch {}
+      return false;
+    }
 
+    if (!config.webhookUrl) return false;
+
+    try {
+      const bodyStr = JSON.stringify(payload);
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (config.hmacSecret) {
+        headers['X-Aegis-Signature-256'] = MessagingAlertBridge.signPayload(bodyStr, config.hmacSecret);
+      }
       const res = await fetch(config.webhookUrl, {
         method: 'POST',
         headers,
-        body: JSON.stringify(payload)
+        body: bodyStr,
       });
-
       return res.ok;
-    } catch (err) {
-      console.warn(`[AlertBridge] Failed to dispatch alert to ${channelId}:`, err);
+    } catch {
       return false;
     }
   }
