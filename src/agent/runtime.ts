@@ -18,6 +18,7 @@ import {
   SteeringClass
 } from './steering_and_reversibility.js';
 import { ApprovalBroker, type ApprovalRequestItem } from './approval_broker.js';
+import { ThreadManager } from '../workspace/conversation_threads.js';
 import { SwarmCoordinator, MissionDecompositionPlan } from '../swarm/coordinator.js';
 import { planWithOrchestrator, validateOrchestratorPlan } from '../swarm/orchestrator.js';
 import { SwarmManager } from '../swarm/swarm_manager.js';
@@ -62,6 +63,8 @@ export interface Mission {
   evidenceCollected: string[];
   brief?: MissionBrief;
   disableCustomInstructions?: boolean;
+  threadId?: string;
+  carryOverText?: string;
   verification?: VerificationOutcome;
 }
 
@@ -95,6 +98,19 @@ interface LaunchOptions {
   approvedPlan?: MissionDecompositionPlan;
   approvedMode?: 'single' | 'swarm';
   disableCustomInstructions?: boolean;
+  threadId?: string;
+  carryOverText?: string;
+}
+
+export interface QueuedMissionEntry {
+  id: string;
+  threadId?: string;
+  prompt: string;
+  modelName?: string;
+  brief?: MissionBrief;
+  options?: LaunchOptions;
+  status: 'queued' | 'running' | 'needs_you' | 'finished' | 'failed';
+  enqueuedAt: number;
 }
 
 /**
@@ -119,6 +135,7 @@ export class AgentRuntime {
   private accidentalInputGuardAttached = new WeakSet<object>();
   private takeoverBaseline: { url: string; title: string; elementCount: number } | null = null;
   private steeringQueue: MidRunSteeringQueue = new MidRunSteeringQueue();
+  private missionQueue: QueuedMissionEntry[] = [];
   private pendingQuestion: { question: MissionQuestionPayload; resolve: (a: string) => void; reject: (e: Error) => void } | null = null;
   private activeLoop: AgentLoop | null = null;
   private pendingMessage: string | undefined;
@@ -231,13 +248,89 @@ export class AgentRuntime {
     prompt: string,
     modelName?: string,
     brief?: MissionBrief,
-    options?: { approvedPlan?: MissionDecompositionPlan; approvedMode?: 'single' | 'swarm'; disableCustomInstructions?: boolean }
+    options?: {
+      approvedPlan?: MissionDecompositionPlan;
+      approvedMode?: 'single' | 'swarm';
+      disableCustomInstructions?: boolean;
+      threadId?: string;
+      carryOverText?: string;
+    }
   ): Promise<{ ok: boolean; missionId?: string; error?: string; code?: 'MODEL_NOT_CONFIGURED' | 'MISSION_ACTIVE'; provider?: ModelProviderId }> {
     return this.launch(prompt, modelName, brief, {
       approvedPlan: options?.approvedPlan,
       approvedMode: options?.approvedMode,
       disableCustomInstructions: options?.disableCustomInstructions,
+      threadId: options?.threadId,
+      carryOverText: options?.carryOverText,
     });
+  }
+
+  /**
+   * Enqueues a mission for a thread (or standalone): starts immediately if idle, otherwise queues and runs in order (#244 [WSP-04]).
+   */
+  public async enqueueMission(
+    prompt: string,
+    modelName?: string,
+    brief?: MissionBrief,
+    options?: {
+      approvedPlan?: MissionDecompositionPlan;
+      approvedMode?: 'single' | 'swarm';
+      disableCustomInstructions?: boolean;
+      threadId?: string;
+      carryOverText?: string;
+    }
+  ): Promise<{ ok: boolean; queued: boolean; queueId?: string; missionId?: string; error?: string; code?: string }> {
+    if (this.isIdle()) {
+      const res = await this.startMission(prompt, modelName, brief, options);
+      return { ok: res.ok, queued: false, missionId: res.missionId, error: res.error, code: res.code };
+    }
+    const entry: QueuedMissionEntry = {
+      id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      threadId: options?.threadId,
+      prompt,
+      modelName,
+      brief,
+      options,
+      status: 'queued',
+      enqueuedAt: Date.now(),
+    };
+    this.missionQueue.push(entry);
+    if (options?.threadId) {
+      ThreadManager.getInstance().setThreadStatus(options.threadId, 'queued');
+      ThreadManager.getInstance().addMessage(options.threadId, {
+        kind: 'notice',
+        role: 'system',
+        content: `Queued follow-up mission (${entry.id}): ${prompt.slice(0, 120)}`,
+      });
+    }
+    return { ok: true, queued: true, queueId: entry.id };
+  }
+
+  public getMissionQueue(): QueuedMissionEntry[] {
+    const items: QueuedMissionEntry[] = [];
+    if (this.activeMission && !isTerminal(this.activeMission.state)) {
+      const st =
+        this.activeMission.state === 'waiting_user' || this.activeMission.state === 'waiting_approval'
+          ? 'needs_you'
+          : 'running';
+      items.push({
+        id: this.activeMission.id,
+        threadId: this.activeMission.threadId,
+        prompt: this.activeMission.prompt,
+        modelName: this.activeMission.model,
+        status: st,
+        enqueuedAt: Date.now(),
+      });
+    }
+    items.push(...this.missionQueue);
+    return items;
+  }
+
+  private async drainMissionQueue(): Promise<void> {
+    if (!this.isIdle() || this.missionQueue.length === 0) return;
+    const next = this.missionQueue.shift();
+    if (!next) return;
+    await this.launch(next.prompt, next.modelName, next.brief, next.options);
   }
 
   private async launch(prompt: string, modelName: string | undefined, brief: MissionBrief | undefined, opts: LaunchOptions = {}): Promise<{ ok: boolean; missionId?: string; error?: string; code?: 'MODEL_NOT_CONFIGURED' | 'MISSION_ACTIVE'; provider?: ModelProviderId }> {
@@ -297,12 +390,31 @@ export class AgentRuntime {
       approvedMode: opts.approvedMode,
       stepCount: 0,
       maxSteps: Math.min(brief?.maxSteps ?? settings.maxSteps, settings.maxSteps),
-      history: [],
+      history: opts.carryOverText ? [{ role: 'user', content: opts.carryOverText }] : [],
       tabId: targetTab.id,
       evidenceCollected: [],
       brief,
-      disableCustomInstructions: opts.disableCustomInstructions
+      disableCustomInstructions: opts.disableCustomInstructions,
+      threadId: opts.threadId,
+      carryOverText: opts.carryOverText
     };
+    if (opts.threadId) {
+      try {
+        const tm = ThreadManager.getInstance();
+        tm.setThreadStatus(opts.threadId, 'running');
+        tm.addMessage(opts.threadId, {
+          kind: 'user',
+          role: 'user',
+          content: prompt,
+          missionId,
+          meta: {
+            allowedDomains: (brief as any)?.allowedHosts,
+            budgetUSD: (brief as any)?.budgetUSD,
+            status: 'running',
+          },
+        });
+      } catch {}
+    }
     this.activeMission = mission;
     this.machine = this.newMachine(mission);
     MissionRecorder.checkpoint(mission); // mission row must exist before its first event (FK)
@@ -702,9 +814,22 @@ export class AgentRuntime {
     return { ok: true };
   }
 
-  public steer(message: string, type: SteeringClass = 'steering'): void {
-    this.steeringQueue.enqueue(type, message);
+  public steer(
+    message: string,
+    type: SteeringClass = 'steering',
+  ): { ok: boolean; id: string; type: SteeringClass; queuedForAfterStep: number; requiresApproval: boolean } {
+    if (type === 'redirect' || type === 'widen') {
+      this.steeringQueue.invalidatePendingApprovalsIfSubjectChanged(`Steering ${type}: ${message.slice(0, 60)}`);
+    }
+    const msg = this.steeringQueue.enqueue(type, message, this.activeMission?.stepCount ?? 0);
     this.emitEvidence(`[Steering Queued] ${type}: ${message}`);
+    return {
+      ok: true,
+      id: msg.id,
+      type,
+      queuedForAfterStep: msg.queuedForAfterStep ?? 1,
+      requiresApproval: Boolean(msg.requiresApproval),
+    };
   }
 
   public async undoLastAction(): Promise<{ ok: boolean; message: string; summary?: ReturnType<ActionLedger['getSummary']> }> {
@@ -1332,6 +1457,28 @@ export class AgentRuntime {
     if (ok) {
       this.saveDeliverableReport(mission);
     }
+
+    if (mission.threadId) {
+      try {
+        const tm = ThreadManager.getInstance();
+        tm.addMessage(mission.threadId, {
+          kind: ok ? 'agent_summary' : 'notice',
+          role: 'assistant',
+          content: ok ? (mission.result || statusText) : (mission.error || statusText),
+          missionId: mission.id,
+          meta: {
+            prompt: mission.prompt,
+            status: ok ? 'finished' : 'failed',
+            evidence: [...mission.evidenceCollected],
+            allowedDomains: (mission.brief as any)?.allowedHosts,
+            budgetUSD: (mission.brief as any)?.budgetUSD,
+          },
+        });
+        tm.setThreadStatus(mission.threadId, ok ? 'finished' : 'failed');
+      } catch {}
+    }
+
+    void this.drainMissionQueue();
   }
 
   private emitMissionStatus(ev: MissionStatusEvent, message: string): void {

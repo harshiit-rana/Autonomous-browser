@@ -1212,8 +1212,9 @@ body.compact-layout #swarm-drawer.closed {
 }
 
 #templates-modal .modal-card,
-#instructions-modal .modal-card {
-  max-height: 85vh;
+#instructions-modal .modal-card,
+#threads-modal .modal-card {
+  max-height: 88vh;
   overflow-y: auto;
 }
 #tpl-list,

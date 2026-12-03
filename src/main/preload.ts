@@ -157,6 +157,32 @@ contextBridge.exposeInMainWorld('aegis', {
     ipcRenderer.invoke(IPC_CHANNELS.INSTRUCTIONS_APPROVE, { id }),
   compileInstructionsPreview: (url?: string, brief?: string, disableCustomInstructions?: boolean) =>
     ipcRenderer.invoke(IPC_CHANNELS.INSTRUCTIONS_COMPILE_PREVIEW, { url, brief, disableCustomInstructions }),
+  listThreads: (query?: string, status?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.THREADS_LIST, { query, status }),
+  createThread: (title: string, parentThreadId?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.THREADS_CREATE, { title, parentThreadId }),
+  getThread: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.THREADS_GET, { id }),
+  renameThread: (id: string, title: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.THREADS_RENAME, { id, title }),
+  pinThread: (id: string, pinned: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.THREADS_PIN, { id, pinned }),
+  deleteThread: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.THREADS_DELETE, { id }),
+  forkThread: (sourceThreadId: string, title?: string, upToSeq?: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.THREADS_FORK, { sourceThreadId, title, upToSeq }),
+  compareThreads: (threadIdA: string, threadIdB: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.THREADS_COMPARE, { threadIdA, threadIdB }),
+  exportThread: (id: string, format: 'markdown' | 'json' = 'markdown') =>
+    ipcRenderer.invoke(IPC_CHANNELS.THREADS_EXPORT, { id, format }),
+  getThreadCarryOver: (threadId: string, reuseEvidence = true) =>
+    ipcRenderer.invoke(IPC_CHANNELS.THREADS_CARRYOVER, { threadId, reuseEvidence }),
+  sendThreadFollowup: (payload: any) =>
+    ipcRenderer.invoke(IPC_CHANNELS.THREADS_FOLLOWUP, payload),
+  steerThreadMission: (message: string, type: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.THREADS_STEER, { message, type }),
+  getMissionQueue: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.THREADS_QUEUE_LIST),
 
   // Settings & Credentials (Issue #133)
   getSettings: () =>

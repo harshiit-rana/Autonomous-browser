@@ -645,7 +645,7 @@
   },
   {
     "path": "workspace/conversation_threads.ts",
-    "isReachable": false
+    "isReachable": true
   },
   {
     "path": "workspace/custom_instructions.ts",

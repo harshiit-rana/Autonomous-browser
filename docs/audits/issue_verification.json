@@ -1,8 +1,8 @@
 {
   "total": 117,
   "verified": 1,
-  "partial": 76,
-  "notInApp": 40,
+  "partial": 77,
+  "notInApp": 39,
   "issues": [
     {
       "number": 101,
@@ -2607,12 +2607,12 @@
       "number": 210,
       "title": "[WKS-05] Conversation threads: follow-ups, refinement, fork/branch, history, search, export",
       "kind": "code",
-      "result": "not-in-app",
+      "result": "partial",
       "evidence": [
         {
           "path": "src/workspace/conversation_threads.ts",
           "type": "module",
-          "reachable": false
+          "reachable": true
         },
         {
           "path": "tests/test_workspace_and_motion.ts",

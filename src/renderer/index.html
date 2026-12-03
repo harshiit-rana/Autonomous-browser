@@ -92,6 +92,9 @@
     <!-- Custom Instructions Button (#243) -->
     <button id="instructions-btn" class="icon-btn" title="Custom Instructions & Rules" aria-label="Custom Instructions">Rules</button>
 
+    <!-- Conversation Threads Button (#244) -->
+    <button id="threads-btn" class="icon-btn" title="Conversation Threads & Queue" aria-label="Conversation Threads">Threads</button>
+
     <!-- Settings Button -->
     <button id="settings-btn" class="icon-btn" title="AI Agent & Model Settings">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -502,6 +505,75 @@
         </div>
         <pre id="instr-inspector-stack" class="tpl-preview"></pre>
         <div id="instr-inspector-dropped" class="field-hint"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5c. Conversation Threads & Queue Modal (#244 [WSP-04]) -->
+  <div id="threads-modal" class="modal-overlay hidden">
+    <div class="modal-card history-card">
+      <div class="modal-header">
+        <h3>Conversation Threads &amp; Mission Queue</h3>
+        <button id="close-threads-btn" class="icon-btn" title="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="memory-add-row" style="margin-bottom:8px;">
+          <input id="threads-search-input" class="input-dark" type="text" placeholder="Search threads (FTS)..." />
+          <select id="threads-status-filter" class="input-dark" style="max-width:140px;">
+            <option value="all">All</option>
+            <option value="running">Running</option>
+            <option value="queued">Queued</option>
+            <option value="needs_you">Needs You</option>
+            <option value="finished">Finished</option>
+            <option value="failed">Failed</option>
+          </select>
+          <input id="threads-new-title" class="input-dark" type="text" placeholder="New thread title..." />
+          <button id="threads-create-btn" class="btn-primary" type="button">New Thread</button>
+        </div>
+
+        <div class="history-body">
+          <div id="threads-list" class="history-mission-list"></div>
+          <div class="history-events-pane" style="display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <strong id="thread-active-title">Select or create a thread</strong>
+              <button id="thread-pin-btn" class="btn-secondary" type="button">Pin</button>
+              <button id="thread-fork-btn" class="btn-secondary" type="button">Fork</button>
+              <button id="thread-compare-btn" class="btn-secondary" type="button">Compare Branches</button>
+              <button id="thread-export-md-btn" class="btn-secondary" type="button">Export MD</button>
+              <button id="thread-delete-btn" class="btn-secondary" type="button">Delete</button>
+            </div>
+            <div id="thread-messages-list" class="memory-list" style="max-height:170px;"></div>
+            <div id="thread-compare-box" class="tpl-preview hidden"></div>
+            <div id="thread-widening-banner" class="settings-notice hidden" role="alert">
+              <span id="thread-widening-text"></span>
+              <button id="thread-widening-approve-btn" class="btn-primary" type="button">Approve Widened Scope</button>
+            </div>
+            <textarea id="thread-carryover-input" class="input-dark" rows="2" placeholder="Compact carry-over (editable before sending)..."></textarea>
+            <div class="ws-toggles">
+              <label><input type="checkbox" id="thread-reuse-evidence" checked /> Reuse stored evidence (no re-crawl)</label>
+              <input id="thread-scope-domains" class="input-dark" type="text" placeholder="Allowed domains (optional)" style="max-width:200px;" />
+              <input id="thread-scope-budget" class="input-dark" type="number" step="0.01" placeholder="Budget USD" style="max-width:110px;" />
+            </div>
+            <div class="memory-add-row">
+              <input id="thread-followup-input" class="input-dark" type="text" placeholder="Follow-up or refine (e.g. 'change output to CSV')..." />
+              <button id="thread-followup-btn" class="btn-primary" type="button">Send / Queue</button>
+            </div>
+            <div class="memory-add-row">
+              <select id="thread-steer-class" class="input-dark" style="max-width:130px;">
+                <option value="info">info</option>
+                <option value="redirect">redirect</option>
+                <option value="constraint">constraint</option>
+                <option value="stop-this">stop-this</option>
+                <option value="question">question</option>
+                <option value="widen">widen</option>
+              </select>
+              <input id="thread-steer-input" class="input-dark" type="text" placeholder="Steer active mission..." />
+              <button id="thread-steer-btn" class="btn-secondary" type="button">Steer</button>
+              <span id="thread-steer-ack" class="field-hint"></span>
+            </div>
+            <div id="thread-queue-status" class="field-hint">Queue: 0 active/queued</div>
+          </div>
+        </div>
       </div>
     </div>
   </div>

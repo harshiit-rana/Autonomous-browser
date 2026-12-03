@@ -214,7 +214,16 @@ export class PromptRegistry {
 // 2. Issue #211: Mid-Run Steering
 // ==========================================
 
-export type SteeringClass = 'info' | 'steering' | 'interrupt' | 'approval';
+export type SteeringClass =
+  | 'info'
+  | 'steering'
+  | 'redirect'
+  | 'constraint'
+  | 'stop-this'
+  | 'question'
+  | 'widen'
+  | 'interrupt'
+  | 'approval';
 
 export interface SteeringMessage {
   id: string;
@@ -222,29 +231,44 @@ export interface SteeringMessage {
   text: string;
   timestamp: string;
   approved?: boolean;
+  queuedForAfterStep?: number;
+  requiresApproval?: boolean;
 }
 
 export class MidRunSteeringQueue {
   private queue: SteeringMessage[] = [];
   private pendingApprovals = new Map<string, (approved: boolean) => void>();
 
-  public enqueue(type: SteeringClass, text: string): SteeringMessage {
+  public enqueue(type: SteeringClass, text: string, currentStep = 0): SteeringMessage {
     const msg: SteeringMessage = {
       id: `steer_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       type,
       text,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      queuedForAfterStep: currentStep + 1,
+      requiresApproval: type === 'widen',
     };
 
-    if (type === 'interrupt') {
-      // Place interrupts at the front
+    if (type === 'interrupt' || type === 'stop-this') {
+      // Place interrupts/stop-this at the front
       this.queue.unshift(msg);
     } else {
       this.queue.push(msg);
     }
 
-    logger.info('Steering message queued', { type, text: text.slice(0, 60) });
+    logger.info('Steering message queued', { type, text: text.slice(0, 60), queuedForAfterStep: msg.queuedForAfterStep });
     return msg;
+  }
+
+  public invalidatePendingApprovalsIfSubjectChanged(reason = 'Subject changed via mid-run steering'): number {
+    let count = 0;
+    for (const [id, resolve] of this.pendingApprovals.entries()) {
+      resolve(false);
+      this.pendingApprovals.delete(id);
+      count++;
+      logger.info('Invalidated pending steering approval', { id, reason });
+    }
+    return count;
   }
 
   public drain(): SteeringMessage[] {
