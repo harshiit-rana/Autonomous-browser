@@ -456,6 +456,10 @@
     "isReachable": true
   },
   {
+    "path": "renderer/workspace_pane.ts",
+    "isReachable": true
+  },
+  {
     "path": "security/action_policy.ts",
     "isReachable": true
   },

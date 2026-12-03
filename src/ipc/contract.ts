@@ -526,6 +526,11 @@ export const IPC_CHANNELS = {
   TEMPLATES_BATCH_RUN: 'templates:batch_run',
   DATA_EXPORT: 'data:export',
   DATA_IMPORT: 'data:import',
+  WORKSPACE_DRAFT_GET: 'workspace:draft:get',
+  WORKSPACE_DRAFT_SAVE: 'workspace:draft:save',
+  WORKSPACE_BRIEF_VALIDATE: 'workspace:brief:validate',
+  WORKSPACE_MISSION_START: 'workspace:mission:start',
+  WORKSPACE_ATTACHMENT_ADD: 'workspace:attachment:add',
 
   // Settings & Credentials
   SETTINGS_GET: 'settings:get',
