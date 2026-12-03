@@ -15,6 +15,7 @@
 import { logger } from '../infrastructure/logger.js';
 import { AuditLog, AuditRecord } from '../security/audit_log.js';
 import { TaskMemoryManager } from '../memory/task_memory.js';
+import { getDb, hasDb } from '../infrastructure/db.js';
 import * as crypto from 'node:crypto';
 
 export interface StandingWatchBudget {
@@ -38,6 +39,10 @@ export interface StandingWatch {
   goal: string;
   scheduleCron?: string;
   intervalMinutes?: number;
+  timezone?: string;
+  overlapPolicy?: 'skip' | 'queue' | 'kill';
+  missedRunPolicy?: 'run_once_on_wake' | 'skip';
+  nextRunAt?: number;
   allowedDomains: string[];
   autonomyLevel: 'observe_only' | 'propose_actions' | 'autonomous_safe';
   budget: StandingWatchBudget;
@@ -92,6 +97,7 @@ export interface AssistantConfig {
 }
 
 export class ContinuousAssistant {
+  private static instance: ContinuousAssistant | null = null;
   private watches: Map<string, StandingWatch> = new Map();
   private inbox: Map<string, ActivityInboxItem> = new ActivityInboxItemMap();
   private auditLog?: AuditLog;
@@ -99,6 +105,21 @@ export class ContinuousAssistant {
   private isPausedAll: boolean = false;
   private lastActiveTimestamp: number = Date.now();
   private config: AssistantConfig;
+  private runningWatches: Set<string> = new Set();
+  public firedNotifications: Array<{ title: string; body: string; itemId: string; category: InboxItemCategory; ts: number }> = [];
+  private notificationHandler?: (n: { title: string; body: string; itemId: string; category: InboxItemCategory }) => void;
+
+  public static getInstance(): ContinuousAssistant {
+    if (!ContinuousAssistant.instance) {
+      ContinuousAssistant.instance = new ContinuousAssistant();
+      ContinuousAssistant.instance.loadFromDb();
+    }
+    return ContinuousAssistant.instance;
+  }
+
+  public setNotificationHandler(fn: (n: { title: string; body: string; itemId: string; category: InboxItemCategory }) => void): void {
+    this.notificationHandler = fn;
+  }
 
   constructor(options?: {
     auditLog?: AuditLog;
@@ -126,14 +147,19 @@ export class ContinuousAssistant {
     allowedDomains: string[];
     scheduleCron?: string;
     intervalMinutes?: number;
+    timezone?: string;
+    overlapPolicy?: 'skip' | 'queue' | 'kill';
+    missedRunPolicy?: 'run_once_on_wake' | 'skip';
     autonomyLevel?: StandingWatch['autonomyLevel'];
     budget?: Partial<StandingWatchBudget>;
     notificationRule?: StandingWatch['notificationRule'];
     quietHours?: { startHourUTC: number; endHourUTC: number };
     expiresAt?: number;
+    now?: number;
   }): StandingWatch {
-    const id = `watch_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-    const today = new Date().toISOString().split('T')[0];
+    const now = input.now ?? Date.now();
+    const id = `watch_${now}_${crypto.randomBytes(3).toString('hex')}`;
+    const today = new Date(now).toISOString().split('T')[0];
 
     const watch: StandingWatch = {
       id,
@@ -141,7 +167,11 @@ export class ContinuousAssistant {
       goal: input.goal,
       allowedDomains: input.allowedDomains.map(d => d.toLowerCase().trim()),
       scheduleCron: input.scheduleCron,
-      intervalMinutes: input.intervalMinutes,
+      intervalMinutes: input.intervalMinutes ?? 60,
+      timezone: input.timezone || 'UTC',
+      overlapPolicy: input.overlapPolicy || 'skip',
+      missedRunPolicy: input.missedRunPolicy || 'run_once_on_wake',
+      nextRunAt: now + (input.intervalMinutes ?? 60) * 60_000,
       autonomyLevel: input.autonomyLevel || 'autonomous_safe',
       budget: {
         dailyTokenCap: input.budget?.dailyTokenCap ?? 50_000,
@@ -165,6 +195,7 @@ export class ContinuousAssistant {
     };
 
     this.watches.set(id, watch);
+    this.persistWatch(watch);
     logger.info('Registered standing watch', { id, name: watch.name, allowedDomains: watch.allowedDomains });
     return watch;
   }
@@ -185,12 +216,19 @@ export class ContinuousAssistant {
       watch.autoDisabledReason = undefined;
       watch.consecutiveFailures = 0;
     }
+    this.persistWatch(watch);
     logger.info('Standing watch state updated', { id, enabled });
     return true;
   }
 
   public deleteWatch(id: string): boolean {
-    return this.watches.delete(id);
+    const ok = this.watches.delete(id);
+    if (ok && hasDb()) {
+      try {
+        getDb().guard(() => getDb().handle.prepare('DELETE FROM schedules WHERE id = ?').run(id));
+      } catch {}
+    }
+    return ok;
   }
 
   // ==========================================
@@ -218,7 +256,7 @@ export class ContinuousAssistant {
     }
 
     // Refresh daily usage if day has rolled over
-    this.refreshWatchDailyUsage(watch);
+    this.refreshWatchDailyUsage(watch, currentTimestamp);
 
     // Budget Cap Checks
     if (watch.usageToday.costUSD >= watch.budget.dailyCostCapUSD) {
@@ -263,18 +301,25 @@ export class ContinuousAssistant {
     summary: string;
     missionId: string;
     threadId?: string;
+    now?: number;
   }): void {
     const watch = this.watches.get(watchId);
     if (!watch) return;
 
-    this.refreshWatchDailyUsage(watch);
+    const now = result.now ?? Date.now();
+    this.refreshWatchDailyUsage(watch, now);
 
     // Update watch usage counters
     watch.usageToday.tokensUsed += result.tokensUsed;
     watch.usageToday.costUSD += result.costUSD;
     watch.usageToday.actionsTaken += result.actionsTaken;
     watch.usageToday.executionTimeMinutes += result.executionTimeMinutes;
-    watch.lastRunAt = Date.now();
+    watch.lastRunAt = now;
+    watch.nextRunAt = now + (watch.intervalMinutes ?? 60) * 60_000;
+
+    if (watch.usageToday.costUSD >= watch.budget.dailyCostCapUSD) {
+      watch.autoDisabledReason = `Daily cost cap ($${watch.budget.dailyCostCapUSD.toFixed(2)}) reached.`;
+    }
 
     if (result.success) {
       watch.consecutiveFailures = 0;
@@ -289,6 +334,7 @@ export class ContinuousAssistant {
         });
       }
     }
+    this.persistWatch(watch);
 
     // Notification rule filtering: on_change_only, always, on_error_only
     const shouldNotify =
@@ -319,17 +365,24 @@ export class ContinuousAssistant {
   // Activity Inbox Management
   // ==========================================
 
-  public postToInbox(item: Omit<ActivityInboxItem, 'id' | 'status' | 'timestamp'>): ActivityInboxItem {
-    const id = `inbox_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+  public postToInbox(item: Omit<ActivityInboxItem, 'id' | 'status' | 'timestamp'>, now = Date.now()): ActivityInboxItem {
+    const id = `inbox_${now}_${crypto.randomBytes(3).toString('hex')}`;
     const fullItem: ActivityInboxItem = {
       ...item,
       id,
       status: 'unread',
-      timestamp: Date.now()
+      timestamp: now
     };
 
     this.inbox.set(id, fullItem);
+    this.persistInboxItem(fullItem);
     this.cleanExpiredInboxItems();
+
+    const notif = { title: fullItem.title, body: fullItem.summary, itemId: fullItem.id, category: fullItem.category };
+    this.firedNotifications.push({ ...notif, ts: now });
+    try {
+      this.notificationHandler?.(notif);
+    } catch {}
     return fullItem;
   }
 
@@ -464,8 +517,137 @@ export class ContinuousAssistant {
     return this.isPausedAll;
   }
 
-  private refreshWatchDailyUsage(watch: StandingWatch): void {
-    const today = new Date().toISOString().split('T')[0];
+  public async tick(
+    now = Date.now(),
+    executor?: (watch: StandingWatch) => Promise<void>,
+  ): Promise<string[]> {
+    const triggered: string[] = [];
+    for (const watch of this.watches.values()) {
+      if (!watch.enabled) continue;
+      if (watch.nextRunAt && now < watch.nextRunAt) continue;
+      if (this.runningWatches.has(watch.id) && watch.overlapPolicy === 'skip') continue;
+
+      const check = this.canExecuteWatch(watch.id, now);
+      if (!check.canRun) {
+        if (check.reason?.includes('cap')) {
+          watch.autoDisabledReason = check.reason;
+        }
+        continue;
+      }
+      watch.nextRunAt = now + (watch.intervalMinutes ?? 60) * 60_000;
+      triggered.push(watch.id);
+      if (executor) {
+        this.runningWatches.add(watch.id);
+        try {
+          await executor(watch);
+        } finally {
+          this.runningWatches.delete(watch.id);
+        }
+      }
+    }
+    return triggered;
+  }
+
+  public handleSystemResume(now = Date.now()): { dueOnWake: string[]; skipped: string[]; digest: AwayDigest } {
+    const dueOnWake: string[] = [];
+    const skipped: string[] = [];
+    for (const watch of this.watches.values()) {
+      if (!watch.enabled || !watch.nextRunAt) continue;
+      if (watch.nextRunAt <= now) {
+        if (watch.missedRunPolicy === 'skip') {
+          watch.nextRunAt = now + (watch.intervalMinutes ?? 60) * 60_000;
+          skipped.push(watch.id);
+        } else {
+          watch.nextRunAt = now;
+          dueOnWake.push(watch.id);
+        }
+      }
+    }
+    return { dueOnWake, skipped, digest: this.generateAwayDigest(now) };
+  }
+
+  public async requestUnattendedApproval(watchId: string, actionDescription: string, timeoutMs = 100): Promise<boolean> {
+    const watch = this.watches.get(watchId);
+    this.postToInbox({
+      watchId,
+      missionId: `unattended_${Date.now()}`,
+      title: `Approval Timed Out (Default-Deny): ${watch?.name || watchId}`,
+      category: 'approval_needed',
+      summary: `Unattended approval for "${actionDescription}" defaulted to DENY after ${timeoutMs}ms.`,
+      evidenceLinks: [],
+      needsHumanAction: true,
+    });
+    await new Promise((r) => setTimeout(r, Math.min(timeoutMs, 100)));
+    return false;
+  }
+
+  private persistWatch(watch: StandingWatch): void {
+    if (!hasDb()) return;
+    try {
+      const db = getDb();
+      db.guard(() =>
+        db.handle
+          .prepare(
+            `INSERT INTO schedules (id, name, prompt, cron, enabled, next_run_at, last_run_at, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET name=excluded.name, prompt=excluded.prompt, enabled=excluded.enabled, next_run_at=excluded.next_run_at, last_run_at=excluded.last_run_at`,
+          )
+          .run(
+            watch.id,
+            watch.name,
+            JSON.stringify(watch),
+            watch.scheduleCron || `every:${watch.intervalMinutes ?? 60}m`,
+            watch.enabled ? 1 : 0,
+            watch.nextRunAt ?? null,
+            watch.lastRunAt ?? null,
+            watch.createdAt,
+          ),
+      );
+    } catch {}
+  }
+
+  private persistInboxItem(item: ActivityInboxItem): void {
+    if (!hasDb()) return;
+    try {
+      const db = getDb();
+      db.guard(() =>
+        db.handle
+          .prepare(
+            `INSERT OR REPLACE INTO inbox_items (id, kind, title, body, mission_id, created_at, read_at)
+             VALUES (?, ?, ?, ?, NULL, ?, ?)`,
+          )
+          .run(item.id, item.category, item.title, JSON.stringify(item), item.timestamp, item.status === 'read' ? Date.now() : null),
+      );
+    } catch {}
+  }
+
+  private loadFromDb(): void {
+    if (!hasDb()) return;
+    try {
+      const db = getDb();
+      const rows = db.guard(() => db.handle.prepare('SELECT * FROM schedules').all() as any[]);
+      for (const r of rows) {
+        try {
+          const parsed = JSON.parse(r.prompt);
+          if (parsed && parsed.id && parsed.name) {
+            this.watches.set(parsed.id, parsed as StandingWatch);
+          }
+        } catch {}
+      }
+      const inboxRows = db.guard(() => db.handle.prepare('SELECT * FROM inbox_items ORDER BY created_at DESC LIMIT 200').all() as any[]);
+      for (const r of inboxRows) {
+        try {
+          const parsed = JSON.parse(r.body);
+          if (parsed && parsed.id) {
+            this.inbox.set(parsed.id, parsed as ActivityInboxItem);
+          }
+        } catch {}
+      }
+    } catch {}
+  }
+
+  private refreshWatchDailyUsage(watch: StandingWatch, now = Date.now()): void {
+    const today = new Date(now).toISOString().split('T')[0];
     if (watch.usageToday.date !== today) {
       watch.usageToday = {
         date: today,

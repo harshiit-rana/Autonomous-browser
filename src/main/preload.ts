@@ -193,6 +193,33 @@ contextBridge.exposeInMainWorld('aegis', {
     ipcRenderer.invoke(IPC_CHANNELS.PROMPTS_TRY_FIXTURES, { role, overlayText }),
   attemptEditLockedPromptSection: (role: string, sectionId: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.PROMPTS_EDIT_LOCKED_ATTEMPT, { role, sectionId }),
+  listWatches: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASSISTANT_LIST_WATCHES),
+  registerWatch: (watch: any) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASSISTANT_REGISTER_WATCH, watch),
+  toggleWatch: (id: string, enabled: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASSISTANT_TOGGLE_WATCH, { id, enabled }),
+  deleteWatch: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASSISTANT_DELETE_WATCH, { id }),
+  runWatchNow: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASSISTANT_RUN_WATCH_NOW, { id }),
+  listInbox: (status?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASSISTANT_LIST_INBOX, { status }),
+  inboxAction: (action: string, id?: string, snoozeMinutes?: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASSISTANT_INBOX_ACTION, { action, id, snoozeMinutes }),
+  getAwayDigest: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASSISTANT_AWAY_DIGEST),
+  pauseAllAssistant: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASSISTANT_PAUSE_ALL),
+  resumeAllAssistant: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASSISTANT_RESUME_ALL),
+  getFiredNotifications: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASSISTANT_NOTIFICATIONS_GET),
+  onInboxUpdate: (cb: (payload: any) => void) => {
+    const handler = (_e: any, payload: any) => cb(payload);
+    ipcRenderer.on(IPC_CHANNELS.EVENT_INBOX_UPDATE, handler);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.EVENT_INBOX_UPDATE, handler);
+  },
 
   // Settings & Credentials (Issue #133)
   getSettings: () =>

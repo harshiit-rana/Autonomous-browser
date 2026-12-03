@@ -95,6 +95,9 @@
     <!-- Conversation Threads Button (#244) -->
     <button id="threads-btn" class="icon-btn" title="Conversation Threads & Queue" aria-label="Conversation Threads">Threads</button>
 
+    <!-- Continuous Assistant & Inbox Button (#246) -->
+    <button id="assistant-btn" class="icon-btn" title="Standing Watches, Away Digest & Inbox" aria-label="Assistant Inbox">Inbox</button>
+
     <!-- Settings Button -->
     <button id="settings-btn" class="icon-btn" title="AI Agent & Model Settings">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -590,6 +593,48 @@
               <span id="thread-steer-ack" class="field-hint"></span>
             </div>
             <div id="thread-queue-status" class="field-hint">Queue: 0 active/queued</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5d. Continuous Assistant, Watches & Inbox Modal (#246 [WSP-06]) -->
+  <div id="assistant-modal" class="modal-overlay hidden">
+    <div class="modal-card history-card">
+      <div class="modal-header">
+        <h3>Continuous Assistant, Watches &amp; Activity Inbox</h3>
+        <button id="close-assistant-btn" class="icon-btn" title="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="assistant-digest-box" class="tpl-preview" style="margin-bottom:10px;"></div>
+
+        <div class="ws-fields-grid" style="margin-bottom:8px;">
+          <input id="watch-name-input" class="input-dark" type="text" placeholder="Watch name (e.g. Daily Price Check)" />
+          <input id="watch-goal-input" class="input-dark" type="text" placeholder="Standing task goal..." />
+          <input id="watch-domains-input" class="input-dark" type="text" placeholder="Allowed domains (comma-separated)" />
+          <input id="watch-interval-input" class="input-dark" type="number" value="60" min="1" placeholder="Interval (min)" />
+          <input id="watch-cap-input" class="input-dark" type="number" step="0.1" value="0.5" min="0.01" placeholder="Daily cap USD" />
+          <select id="watch-missed-policy" class="input-dark">
+            <option value="run_once_on_wake">Missed run: run once on wake</option>
+            <option value="skip">Missed run: skip</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+          <button id="watch-add-btn" class="btn-primary" type="button">Add Standing Watch</button>
+          <button id="watch-pause-all-btn" class="btn-secondary" type="button">Pause All Watches</button>
+          <button id="inbox-mark-all-btn" class="btn-secondary" type="button">Mark All Read</button>
+          <button id="inbox-dismiss-all-btn" class="btn-secondary" type="button">Dismiss All</button>
+        </div>
+
+        <div class="history-body">
+          <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+            <h4>Standing Watches</h4>
+            <div id="watches-list" class="memory-list" style="max-height:220px;"></div>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+            <h4>Activity Inbox</h4>
+            <div id="inbox-items-list" class="memory-list" style="max-height:220px;"></div>
           </div>
         </div>
       </div>

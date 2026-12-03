@@ -3,6 +3,7 @@
  */
 
 import { ContinuousAssistant, StandingWatch } from '../src/assistant/continuous_assistant.js';
+import { MessagingAlertBridge } from '../src/automation/alert_bridge.js';
 import * as assert from 'node:assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -257,13 +258,69 @@ function testPanicKillSwitch() {
   console.log('✓ Panic kill-switch successfully halts and resumes all background execution\n');
 }
 
+async function test48HourFakeClockAndDigest() {
+  console.log('[#246 WSP-06] Testing 48-hour fake-clock watch, sleep/wake, budget cap, unattended default-deny & HMAC...');
+  const t0 = Date.UTC(2026, 11, 1, 9, 0, 0);
+  const assistant = new ContinuousAssistant({ config: { globalDailyCostCapUSD: 1.0 } });
+  const w = assistant.registerWatch({
+    name: '48h Price Monitor',
+    goal: 'Check GPU price',
+    allowedDomains: ['shop.example.com'],
+    intervalMinutes: 60,
+    missedRunPolicy: 'run_once_on_wake',
+    notificationRule: 'always',
+    budget: { dailyCostCapUSD: 0.2 },
+    now: t0,
+  });
+
+  // Before nextRunAt -> 0 triggered
+  assert.deepStrictEqual(await assistant.tick(t0 + 30 * 60_000), []);
+  // Sleep/wake 12 hours later -> run_once_on_wake schedules immediate run
+  const wake = assistant.handleSystemResume(t0 + 12 * 3600_000);
+  assert.ok(wake.dueOnWake.includes(w.id));
+  assert.ok((await assistant.tick(t0 + 12 * 3600_000)).includes(w.id));
+
+  // Record execution hitting daily cap -> blocked until next UTC day
+  assistant.recordWatchExecution(w.id, {
+    success: true,
+    tokensUsed: 1000,
+    costUSD: 0.2,
+    actionsTaken: 2,
+    executionTimeMinutes: 1,
+    detectedChange: true,
+    summary: 'Price dropped to $799',
+    missionId: 'm_48h_1',
+    now: t0 + 12 * 3600_000,
+  });
+  assert.strictEqual(assistant.canExecuteWatch(w.id, t0 + 13 * 3600_000).canRun, false);
+
+  // Advance +36 hours (now day+2) -> daily cap resets cleanly!
+  assert.strictEqual(assistant.canExecuteWatch(w.id, t0 + 48 * 3600_000).canRun, true);
+
+  // Unattended approval timeout defaults to DENY
+  const approved = await assistant.requestUnattendedApproval(w.id, 'Submit order form', 20);
+  assert.strictEqual(approved, false);
+
+  // Golden Away Digest matches inbox counts & firedNotifications spy
+  const digest = assistant.generateAwayDigest(t0 + 48 * 3600_000);
+  assert.ok(digest.completedRunsCount >= 1);
+  assert.ok(digest.actionsNeedingReviewCount >= 1);
+  assert.ok(assistant.firedNotifications.length >= 2);
+
+  // Alert bridge HMAC signature
+  const sig = MessagingAlertBridge.signPayload('{"ok":true}', 'secret');
+  assert.ok(sig.startsWith('sha256=') && sig.length > 20);
+  console.log('✓ 48h fake-clock, sleep/wake, budget reset, unattended default-deny & HMAC verified\n');
+}
+
 // Execute all tests
 testLegacyTriageVerification();
 testStandingWatchesAndBudgets();
 testConsecutiveFailuresAutoDisable();
 testActivityInboxAndAwayDigest();
 testPanicKillSwitch();
-
-console.log('======================================================');
-console.log('ALL MILESTONE M9 TRIAGE & ASSISTANT TESTS PASSED (100%)');
-console.log('======================================================');
+test48HourFakeClockAndDigest().then(() => {
+  console.log('======================================================');
+  console.log('ALL MILESTONE M9 TRIAGE & ASSISTANT TESTS PASSED (100%)');
+  console.log('======================================================');
+});

@@ -991,6 +991,16 @@ export class BrowserApp {
     document.getElementById('thread-followup-btn')?.addEventListener('click', () => void this.sendThreadFollowupFromUi(false));
     document.getElementById('thread-widening-approve-btn')?.addEventListener('click', () => void this.sendThreadFollowupFromUi(true));
     document.getElementById('thread-steer-btn')?.addEventListener('click', () => void this.steerThreadFromUi());
+    document.getElementById('assistant-btn')?.addEventListener('click', () => void this.openAssistantModal());
+    document.getElementById('close-assistant-btn')?.addEventListener('click', () => this.closeAssistantModal());
+    document.getElementById('watch-add-btn')?.addEventListener('click', () => void this.addWatchFromUi());
+    document.getElementById('watch-pause-all-btn')?.addEventListener('click', () => void this.togglePauseAllAssistant());
+    document.getElementById('inbox-mark-all-btn')?.addEventListener('click', () => void this.bulkInboxAction('mark_all_read'));
+    document.getElementById('inbox-dismiss-all-btn')?.addEventListener('click', () => void this.bulkInboxAction('dismiss_all'));
+    (window as any).aegis?.onInboxUpdate?.((payload: any) => {
+      if (payload?.openInbox) void this.openAssistantModal();
+      else if (!document.getElementById('assistant-modal')?.classList.contains('hidden')) void this.refreshAssistantModal();
+    });
     document.getElementById('tpl-search-input')?.addEventListener('input', () => void this.refreshTemplatesList());
     document.getElementById('tpl-import-btn')?.addEventListener('click', () => void this.importTemplatesFromUi());
     document.getElementById('tpl-export-btn')?.addEventListener('click', () => void this.exportTemplatesFromUi());
@@ -1282,6 +1292,175 @@ export class BrowserApp {
     widenBanner?.classList.add('hidden');
     if (promptEl) promptEl.value = '';
     await this.refreshThreadsModal();
+  }
+
+  private assistantPausedAll = false;
+
+  private async openAssistantModal(): Promise<void> {
+    const modal = document.getElementById('assistant-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    (window as any).aegis?.setOverlayActive?.(true);
+    await this.refreshAssistantModal();
+  }
+
+  private closeAssistantModal(): void {
+    const modal = document.getElementById('assistant-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    (window as any).aegis?.setOverlayActive?.(false);
+  }
+
+  private async refreshAssistantModal(): Promise<void> {
+    const aegis = (window as any).aegis;
+    const digestRes = await aegis?.getAwayDigest?.();
+    const digest = digestRes?.data || digestRes;
+    const digestBox = document.getElementById('assistant-digest-box');
+    if (digestBox && digest) {
+      // Plain text rendering (never innerHTML) so untrusted page strings cannot execute HTML/XSS
+      digestBox.textContent = (digest.summaryLines || []).join('\n');
+    }
+
+    const wRes = await aegis?.listWatches?.();
+    const wData = wRes?.data || wRes;
+    const watches: any[] = wData?.watches || [];
+    this.assistantPausedAll = Boolean(wData?.pausedAll);
+    const pauseAllBtn = document.getElementById('watch-pause-all-btn');
+    if (pauseAllBtn) pauseAllBtn.textContent = this.assistantPausedAll ? 'Resume All Watches' : 'Pause All Watches';
+
+    const watchesEl = document.getElementById('watches-list');
+    if (watchesEl) {
+      watchesEl.innerHTML = '';
+      if (watches.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state-text';
+        empty.textContent = 'No standing watches configured.';
+        watchesEl.appendChild(empty);
+      } else {
+        for (const w of watches) {
+          const row = document.createElement('div');
+          row.className = 'memory-row';
+          const head = document.createElement('div');
+          head.className = 'memory-row-head';
+          head.textContent = `${w.name} (${w.enabled ? 'active' : 'paused'}) · $${(w.usageToday?.costUSD ?? 0).toFixed(3)}/$${(w.budget?.dailyCostCapUSD ?? 0.5).toFixed(2)}`;
+          const body = document.createElement('div');
+          body.className = 'memory-row-body';
+          body.textContent = w.autoDisabledReason ? `${w.goal} — ${w.autoDisabledReason}` : w.goal;
+          const actions = document.createElement('div');
+          actions.className = 'memory-row-actions';
+          const runBtn = document.createElement('button');
+          runBtn.type = 'button';
+          runBtn.className = 'btn-primary';
+          runBtn.textContent = 'Run Now';
+          runBtn.addEventListener('click', async () => {
+            await aegis?.runWatchNow?.(w.id);
+            await this.refreshAssistantModal();
+          });
+          const toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.className = 'btn-secondary';
+          toggleBtn.textContent = w.enabled ? 'Pause' : 'Enable';
+          toggleBtn.addEventListener('click', async () => {
+            await aegis?.toggleWatch?.(w.id, !w.enabled);
+            await this.refreshAssistantModal();
+          });
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-secondary';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', async () => {
+            await aegis?.deleteWatch?.(w.id);
+            await this.refreshAssistantModal();
+          });
+          actions.append(runBtn, toggleBtn, delBtn);
+          row.append(head, body, actions);
+          watchesEl.appendChild(row);
+        }
+      }
+    }
+
+    const iRes = await aegis?.listInbox?.('all');
+    const items: any[] = Array.isArray(iRes?.data) ? iRes.data : (Array.isArray(iRes) ? iRes : []);
+    const inboxEl = document.getElementById('inbox-items-list');
+    if (inboxEl) {
+      inboxEl.innerHTML = '';
+      if (items.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state-text';
+        empty.textContent = 'Inbox is empty.';
+        inboxEl.appendChild(empty);
+      } else {
+        for (const item of items) {
+          const row = document.createElement('div');
+          row.className = 'memory-row';
+          const head = document.createElement('div');
+          head.className = 'memory-row-head';
+          head.textContent = `[${item.status.toUpperCase()}] ${item.title}`;
+          const body = document.createElement('div');
+          body.className = 'memory-row-body';
+          body.textContent = item.summary;
+          const actions = document.createElement('div');
+          actions.className = 'memory-row-actions';
+          const readBtn = document.createElement('button');
+          readBtn.type = 'button';
+          readBtn.className = 'btn-secondary';
+          readBtn.textContent = 'Mark Read';
+          readBtn.addEventListener('click', async () => {
+            await aegis?.inboxAction?.('read', item.id);
+            await this.refreshAssistantModal();
+          });
+          const snoozeBtn = document.createElement('button');
+          snoozeBtn.type = 'button';
+          snoozeBtn.className = 'btn-secondary';
+          snoozeBtn.textContent = 'Snooze 30m';
+          snoozeBtn.addEventListener('click', async () => {
+            await aegis?.inboxAction?.('snoozed', item.id, 30);
+            await this.refreshAssistantModal();
+          });
+          actions.append(readBtn, snoozeBtn);
+          row.append(head, body, actions);
+          inboxEl.appendChild(row);
+        }
+      }
+    }
+  }
+
+  private async addWatchFromUi(): Promise<void> {
+    const nameEl = document.getElementById('watch-name-input') as HTMLInputElement | null;
+    const goalEl = document.getElementById('watch-goal-input') as HTMLInputElement | null;
+    const domEl = document.getElementById('watch-domains-input') as HTMLInputElement | null;
+    const intEl = document.getElementById('watch-interval-input') as HTMLInputElement | null;
+    const capEl = document.getElementById('watch-cap-input') as HTMLInputElement | null;
+    const missEl = document.getElementById('watch-missed-policy') as HTMLSelectElement | null;
+
+    const name = nameEl?.value.trim() || '';
+    const goal = goalEl?.value.trim() || '';
+    if (!name || !goal) return;
+
+    await (window as any).aegis?.registerWatch?.({
+      name,
+      goal,
+      allowedDomains: (domEl?.value || '').split(',').map((s) => s.trim()).filter(Boolean),
+      intervalMinutes: Number(intEl?.value || 60),
+      dailyCostCapUSD: Number(capEl?.value || 0.5),
+      missedRunPolicy: missEl?.value || 'run_once_on_wake',
+      notificationRule: 'always',
+    });
+    if (nameEl) nameEl.value = '';
+    if (goalEl) goalEl.value = '';
+    await this.refreshAssistantModal();
+  }
+
+  private async togglePauseAllAssistant(): Promise<void> {
+    const aegis = (window as any).aegis;
+    if (this.assistantPausedAll) await aegis?.resumeAllAssistant?.();
+    else await aegis?.pauseAllAssistant?.();
+    await this.refreshAssistantModal();
+  }
+
+  private async bulkInboxAction(action: string): Promise<void> {
+    await (window as any).aegis?.inboxAction?.(action);
+    await this.refreshAssistantModal();
   }
 
   private async steerThreadFromUi(): Promise<void> {

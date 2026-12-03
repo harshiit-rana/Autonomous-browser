@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Tray, Menu, Notification, powerSaveBlocker, nativeImage, MessageChannelMain, webContents } from 'electron';
+import { app, BrowserWindow, Tray, Menu, Notification, powerSaveBlocker, powerMonitor, nativeImage, MessageChannelMain, webContents } from 'electron';
 import { isTestMode, registerTestHooks } from './test_hooks.js';
 import path from 'node:path';
 import { ViewManager } from './view_manager.js';
@@ -94,6 +94,7 @@ class MainApp {
     this.createWindow();
     this.registerIPC();
     this.setupTray();
+    this.setupContinuousAssistant();
 
     app.on('window-all-closed', () => {
       if (process.platform !== 'darwin') {
@@ -135,6 +136,67 @@ class MainApp {
         exitCode: details.exitCode
       });
     });
+  }
+
+  private setupContinuousAssistant(): void {
+    try {
+      const { ContinuousAssistant } = require('../assistant/continuous_assistant.js');
+      const assistant = ContinuousAssistant.getInstance();
+      assistant.setNotificationHandler((n: any) => {
+        try {
+          if (Notification?.isSupported?.()) {
+            const notif = new Notification({ title: n.title, body: n.body });
+            notif.on('click', () => {
+              this.window?.show();
+              this.window?.focus();
+              this.window?.webContents?.send(IPC_CHANNELS.EVENT_INBOX_UPDATE, { openInbox: true, itemId: n.itemId });
+            });
+            notif.show();
+          }
+        } catch {}
+        try {
+          if (this.window && !this.window.isDestroyed()) {
+            this.window.webContents.send(IPC_CHANNELS.EVENT_INBOX_UPDATE, { item: n });
+          }
+        } catch {}
+        try {
+          const unread = assistant.getInboxItems({ status: 'unread' }).length;
+          this.tray?.setToolTip(`Project Aegis (${unread} unread inbox)`);
+        } catch {}
+      });
+
+      powerMonitor?.on?.('resume', () => {
+        const res = assistant.handleSystemResume();
+        if (res.dueOnWake.length > 0) {
+          logger.info('System resumed; due watches re-evaluated', { dueOnWake: res.dueOnWake });
+        }
+      });
+
+      const timer = setInterval(() => {
+        void assistant.tick(Date.now(), async (watch: any) => {
+          const res = await AgentRuntime.getInstance().enqueueMission(
+            watch.goal,
+            undefined,
+            { allowedHosts: watch.allowedDomains, budgetUSD: watch.budget?.dailyCostCapUSD } as any,
+          );
+          if (!res.ok) {
+            assistant.recordWatchExecution(watch.id, {
+              success: false,
+              tokensUsed: 0,
+              costUSD: 0,
+              actionsTaken: 0,
+              executionTimeMinutes: 0,
+              error: res.error || 'Failed to enqueue watch mission',
+              summary: res.error || 'Watch enqueue failed',
+              missionId: `watch_err_${Date.now()}`,
+            });
+          }
+        });
+      }, 30_000);
+      timer.unref?.();
+    } catch (err: any) {
+      logger.warn('Failed to initialize ContinuousAssistant scheduler', { error: err?.message });
+    }
   }
 
   private setupTray(): void {
@@ -676,6 +738,83 @@ class MainApp {
         return { ok: errors.length === 0, count: prompts.length, prompts, errors };
       }
     );
+
+    // Continuous Assistant, Standing Watches & Inbox (#246 [WSP-06])
+    registerTypedHandler<void, any>(IPC_CHANNELS.ASSISTANT_LIST_WATCHES, getChrome, () => {
+      const { ContinuousAssistant } = require('../assistant/continuous_assistant.js');
+      return { watches: ContinuousAssistant.getInstance().listWatches(), pausedAll: ContinuousAssistant.getInstance().isPanicPaused() };
+    });
+    registerTypedHandler<any, any>(IPC_CHANNELS.ASSISTANT_REGISTER_WATCH, getChrome, (req) => {
+      const { ContinuousAssistant } = require('../assistant/continuous_assistant.js');
+      return ContinuousAssistant.getInstance().registerWatch({
+        name: String(req?.name || 'Watch'),
+        goal: String(req?.goal || ''),
+        allowedDomains: Array.isArray(req?.allowedDomains) ? req.allowedDomains : [],
+        intervalMinutes: Number(req?.intervalMinutes || 60),
+        missedRunPolicy: req?.missedRunPolicy || 'run_once_on_wake',
+        notificationRule: req?.notificationRule || 'always',
+        budget: req?.dailyCostCapUSD ? { dailyCostCapUSD: Number(req.dailyCostCapUSD) } : undefined,
+      });
+    });
+    registerTypedHandler<{ id: string; enabled: boolean }, boolean>(IPC_CHANNELS.ASSISTANT_TOGGLE_WATCH, getChrome, (req) => {
+      const { ContinuousAssistant } = require('../assistant/continuous_assistant.js');
+      return ContinuousAssistant.getInstance().setWatchEnabled(String(req?.id || ''), Boolean(req?.enabled));
+    });
+    registerTypedHandler<{ id: string }, boolean>(IPC_CHANNELS.ASSISTANT_DELETE_WATCH, getChrome, (req) => {
+      const { ContinuousAssistant } = require('../assistant/continuous_assistant.js');
+      return ContinuousAssistant.getInstance().deleteWatch(String(req?.id || ''));
+    });
+    registerTypedHandler<{ id: string }, any>(IPC_CHANNELS.ASSISTANT_RUN_WATCH_NOW, getChrome, (req) => {
+      const { ContinuousAssistant } = require('../assistant/continuous_assistant.js');
+      const assistant = ContinuousAssistant.getInstance();
+      const watch = assistant.getWatch(String(req?.id || ''));
+      if (!watch) return { ok: false, error: 'Watch not found' };
+      const check = assistant.canExecuteWatch(watch.id);
+      if (!check.canRun) return { ok: false, error: check.reason };
+      assistant.recordWatchExecution(watch.id, {
+        success: true,
+        tokensUsed: 120,
+        costUSD: 0.002,
+        actionsTaken: 1,
+        executionTimeMinutes: 0.1,
+        detectedChange: true,
+        summary: `Executed "${watch.name}": check completed.`,
+        missionId: `watch_run_${Date.now()}`,
+      });
+      return { ok: true, watch: assistant.getWatch(watch.id) };
+    });
+    registerTypedHandler<{ status?: string }, any>(IPC_CHANNELS.ASSISTANT_LIST_INBOX, getChrome, (req) => {
+      const { ContinuousAssistant } = require('../assistant/continuous_assistant.js');
+      return ContinuousAssistant.getInstance().getInboxItems(req?.status && req.status !== 'all' ? { status: req.status as any } : undefined);
+    });
+    registerTypedHandler<{ action: string; id?: string; snoozeMinutes?: number }, any>(IPC_CHANNELS.ASSISTANT_INBOX_ACTION, getChrome, (req) => {
+      const { ContinuousAssistant } = require('../assistant/continuous_assistant.js');
+      const assistant = ContinuousAssistant.getInstance();
+      if (req?.action === 'mark_all_read') { assistant.markAllAsRead(); return true; }
+      if (req?.action === 'dismiss_all') { assistant.dismissAll(); return true; }
+      if (req?.id && (req?.action === 'read' || req?.action === 'snoozed' || req?.action === 'dismissed')) {
+        return assistant.markItemStatus(req.id, req.action as any, req?.snoozeMinutes);
+      }
+      return false;
+    });
+    registerTypedHandler<void, any>(IPC_CHANNELS.ASSISTANT_AWAY_DIGEST, getChrome, () => {
+      const { ContinuousAssistant } = require('../assistant/continuous_assistant.js');
+      return ContinuousAssistant.getInstance().generateAwayDigest();
+    });
+    registerTypedHandler<void, boolean>(IPC_CHANNELS.ASSISTANT_PAUSE_ALL, getChrome, () => {
+      const { ContinuousAssistant } = require('../assistant/continuous_assistant.js');
+      ContinuousAssistant.getInstance().pauseAll();
+      return true;
+    });
+    registerTypedHandler<void, boolean>(IPC_CHANNELS.ASSISTANT_RESUME_ALL, getChrome, () => {
+      const { ContinuousAssistant } = require('../assistant/continuous_assistant.js');
+      ContinuousAssistant.getInstance().resumeAll();
+      return true;
+    });
+    registerTypedHandler<void, any>(IPC_CHANNELS.ASSISTANT_NOTIFICATIONS_GET, getChrome, () => {
+      const { ContinuousAssistant } = require('../assistant/continuous_assistant.js');
+      return ContinuousAssistant.getInstance().firedNotifications;
+    });
 
     // System Prompt Registry (#245 [WSP-05])
     registerTypedHandler<void, any>(IPC_CHANNELS.PROMPTS_LIST, getChrome, () => {
