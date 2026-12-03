@@ -1,8 +1,8 @@
 {
   "total": 117,
   "verified": 1,
-  "partial": 77,
-  "notInApp": 39,
+  "partial": 79,
+  "notInApp": 37,
   "issues": [
     {
       "number": 101,
@@ -173,7 +173,7 @@
         {
           "path": "src/security/electron_hardening.ts",
           "type": "module",
-          "reachable": false
+          "reachable": true
         },
         {
           "path": "src/renderer/index.html",
@@ -1392,7 +1392,7 @@
         {
           "path": "src/security/intent_guard.ts",
           "type": "module",
-          "reachable": false
+          "reachable": true
         },
         {
           "path": "tests/test_security_m4.ts",
@@ -1420,7 +1420,7 @@
         {
           "path": "src/security/origin_guard.ts",
           "type": "module",
-          "reachable": false
+          "reachable": true
         },
         {
           "path": "tests/test_security_m4.ts",
@@ -1437,12 +1437,12 @@
       "number": 159,
       "title": "[SEC-04] Payments, subscriptions and irreversible actions: confirmation UX, spend limits, virtual cards",
       "kind": "code",
-      "result": "not-in-app",
+      "result": "partial",
       "evidence": [
         {
           "path": "src/security/payment_guard.ts",
           "type": "module",
-          "reachable": false
+          "reachable": true
         }
       ],
       "gap": "payment_guard is orphaned.",
@@ -1481,12 +1481,12 @@
       "number": 161,
       "title": "[SEC-06] Authentication handling: logins, 2FA/OTP/passkeys, SSO/OAuth, session reuse with explicit consent",
       "kind": "code",
-      "result": "not-in-app",
+      "result": "partial",
       "evidence": [
         {
           "path": "src/security/auth_manager.ts",
           "type": "module",
-          "reachable": false
+          "reachable": true
         }
       ],
       "gap": "auth_manager is orphaned.",
@@ -1530,7 +1530,7 @@
         {
           "path": "src/security/electron_hardening.ts",
           "type": "module",
-          "reachable": false
+          "reachable": true
         },
         {
           "path": "src/main/index.ts",

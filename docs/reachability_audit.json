@@ -473,7 +473,7 @@
   },
   {
     "path": "security/auth_manager.ts",
-    "isReachable": false
+    "isReachable": true
   },
   {
     "path": "security/bot_detection.ts",
@@ -481,19 +481,19 @@
   },
   {
     "path": "security/electron_hardening.ts",
-    "isReachable": false
+    "isReachable": true
   },
   {
     "path": "security/intent_guard.ts",
-    "isReachable": false
+    "isReachable": true
   },
   {
     "path": "security/origin_guard.ts",
-    "isReachable": false
+    "isReachable": true
   },
   {
     "path": "security/payment_guard.ts",
-    "isReachable": false
+    "isReachable": true
   },
   {
     "path": "security/privacy_governor.ts",
