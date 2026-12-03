@@ -92,4 +92,42 @@ export class ElectronHardening {
     // Deny all non-whitelisted permissions by default
     return false;
   }
+
+  /**
+   * Applies permission-request & permission-check guards to an Electron Session (#247 [SAF-01]).
+   */
+  public static applyToSession(ses: Electron.Session): void {
+    try {
+      ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
+        callback(ElectronHardening.handlePermissionRequest(permission, details?.requestingUrl || ''));
+      });
+      ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => {
+        return ElectronHardening.handlePermissionRequest(permission, requestingOrigin || '');
+      });
+    } catch (err: any) {
+      logger.warn('Failed to apply ElectronHardening session handlers', { error: err?.message });
+    }
+  }
+
+  /**
+   * Applies navigation & popup guards to a WebContents (#247 [SAF-01]).
+   */
+  public static applyToWebContents(wc: Electron.WebContents, allowedLocalPrefixes: string[] = ['http://127.0.0.1', 'http://localhost', 'file://']): void {
+    try {
+      wc.setWindowOpenHandler(({ url }) => {
+        if (!ElectronHardening.isSafeNavigationUrl(url)) {
+          logger.warn('Blocked unsafe popup window URL', { url });
+        }
+        return { action: 'deny' };
+      });
+      wc.on('will-navigate', (event, url) => {
+        if (allowedLocalPrefixes.some((p) => url.startsWith(p))) return;
+        if (!ElectronHardening.isSafeNavigationUrl(url)) {
+          event.preventDefault();
+        }
+      });
+    } catch (err: any) {
+      logger.warn('Failed to apply ElectronHardening webContents guards', { error: err?.message });
+    }
+  }
 }

@@ -170,4 +170,36 @@ export class PaymentGuard {
   public clear(): void {
     this.activeConfirmations.clear();
   }
+
+  /**
+   * Live-loop payment surface & button detector (#247 [SAF-01]).
+   * Always forces 'ask' (never auto-approved even in unattended mode) with extracted spend amount.
+   */
+  public static inspectAction(input: {
+    url: string;
+    pageText?: string;
+    targetLabel?: string;
+    autocomplete?: string;
+  }): { isPayment: boolean; extractedAmount?: string; reason?: string } {
+    const label = (input.targetLabel || '').toLowerCase();
+    const ac = (input.autocomplete || '').toLowerCase();
+    const url = (input.url || '').toLowerCase();
+    const text = input.pageText || '';
+
+    const isPayButton = /\b(place\s+order|pay\s+now|confirm\s+purchase|buy\s+now|complete\s+(order|purchase|payment)|submit\s+order)\b/i.test(label);
+    const isCardField = ac.startsWith('cc-') || /\b(card\s*number|cvv|cvc|expiry|billing\s*address)\b/i.test(label);
+    const isCheckoutPay = /checkout|payment|billing|pay\.|paypal/i.test(url) && /\b(pay|order|purchase|checkout|confirm)\b/i.test(label);
+
+    if (!isPayButton && !isCardField && !isCheckoutPay) {
+      return { isPayment: false };
+    }
+
+    const amtMatch = text.match(/(?:total|amount|subtotal|price)?\s*[:\-]?\s*([$\u20AC\u00A3\u00A5]\s?\d+(?:[.,]\d{2})?)/i);
+    const extractedAmount = amtMatch ? amtMatch[1].replace(/\s+/g, '') : undefined;
+    const reason = extractedAmount
+      ? `Payment/checkout action detected (${extractedAmount}) — explicit user approval is always required.`
+      : 'Payment/checkout action detected — explicit user approval is always required.';
+
+    return { isPayment: true, extractedAmount, reason };
+  }
 }

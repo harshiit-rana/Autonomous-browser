@@ -19,6 +19,10 @@ import { extractRegistrableDomain } from '../workspace/custom_instructions.js';
 import { MemoryService } from '../memory/service.js';
 import { ApprovalBroker, extractOriginHost } from './approval_broker.js';
 import { ActionPolicyEngine, PolicyRule } from '../security/action_policy.js';
+import { PaymentGuard } from '../security/payment_guard.js';
+import { AuthenticationManager } from '../security/auth_manager.js';
+import { OriginGuard } from '../security/origin_guard.js';
+import { IntentGuard } from '../security/intent_guard.js';
 import { PrivacyGovernor, PrivacyMode } from '../security/privacy_governor.js';
 import { PromptIsolationEngine } from '../security/prompt_isolation.js';
 import { SecretVault } from '../security/secret_vault.js';
@@ -495,6 +499,31 @@ export class AgentLoop {
       actionArgs: args,
       targetFacts: { label: target?.name, name: target?.name, type: target?.type || target?.tagName, role: target?.role || target?.tagName, href: target?.href }
     });
+
+    // PaymentGuard (#247 [SAF-01]): always require user approval for payment/checkout actions with extracted spend amount
+    const payCheck = PaymentGuard.inspectAction({
+      url: snapshot.url,
+      pageText: snapshot.pageText,
+      targetLabel: target?.name || args.url,
+      autocomplete: (target as any)?.autocomplete,
+    });
+    if (payCheck.isPayment && decision.decision !== 'deny') {
+      decision.decision = 'ask';
+      decision.riskClass = 'financial';
+      decision.reason = payCheck.reason || decision.reason;
+      decision.requiresUserConfirmation = true;
+    }
+
+    // AuthenticationManager (#247 [SAF-01]): 2FA/OTP surfaces always hand off to human
+    const authSurface = AuthenticationManager.detectAuthSurface(snapshot.pageText || '', snapshot.url);
+    if (authSurface.isAuthSurface && (authSurface.authType === 'two_factor_otp' || authSurface.authType === 'passkey') && call.name === 'type' && !String(args.text || '').includes('{{secret:')) {
+      decision.decision = 'ask';
+      decision.riskClass = 'credential';
+      decision.reason = `2FA/Passkey authentication (${authSurface.authType}) requires human completion.`;
+      decision.requiresUserConfirmation = true;
+    }
+    void OriginGuard;
+    void IntentGuard;
     try {
       new AuditLog().logAction({ missionId: this.deps.missionId, actor: 'policy', action: call.name, decision: decision.decision, targetOrigin: snapshot.url, details: { riskClass: decision.riskClass, reason: decision.reason } });
     } catch { /* audit storage unavailable */ }

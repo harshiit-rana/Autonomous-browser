@@ -1,4 +1,5 @@
-import { app, BrowserWindow, Tray, Menu, Notification, powerSaveBlocker, powerMonitor, nativeImage, MessageChannelMain, webContents } from 'electron';
+import { app, BrowserWindow, Tray, Menu, Notification, powerSaveBlocker, powerMonitor, nativeImage, MessageChannelMain, webContents, session } from 'electron';
+import { ElectronHardening } from '../security/electron_hardening.js';
 import { isTestMode, registerTestHooks } from './test_hooks.js';
 import path from 'node:path';
 import { ViewManager } from './view_manager.js';
@@ -92,6 +93,14 @@ class MainApp {
     });
     logger.info('Electron app ready. Creating primary window...');
     this.createWindow();
+    ElectronHardening.applyToSession(session.defaultSession);
+    if (this.window) {
+      const prefsAudit = ElectronHardening.auditWebPreferences({ contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true });
+      if (!prefsAudit.isSecure) {
+        logger.warn('ElectronHardening webPreferences violations', { violations: prefsAudit.violations });
+      }
+      ElectronHardening.applyToWebContents(this.window.webContents);
+    }
     this.registerIPC();
     this.setupTray();
     this.setupContinuousAssistant();

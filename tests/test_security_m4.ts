@@ -395,6 +395,17 @@ async function runSecurityTests() {
 
   console.log('✓ Privacy Governor, Luhn algorithm card redaction, and reversible tokenization verified');
 
+  // #247 [SAF-01]: PaymentGuard.inspectAction live surface detector
+  const payInspect = PaymentGuard.inspectAction({
+    url: 'https://shop.example.com/checkout',
+    pageText: 'Order Total: $149.99',
+    targetLabel: 'Place order',
+  });
+  assert.strictEqual(payInspect.isPayment, true);
+  assert.strictEqual(payInspect.extractedAmount, '$149.99');
+  assert.strictEqual(PaymentGuard.inspectAction({ url: 'https://shop.example.com', targetLabel: 'Add to cart' }).isPayment, false);
+  console.log('✓ PaymentGuard.inspectAction live checkout & spend extraction verified');
+
   console.log('\n======================================================');
   console.log('ALL MILESTONE M4 SAFETY & SECURITY TESTS PASSED (100%)');
   console.log('======================================================\n');
