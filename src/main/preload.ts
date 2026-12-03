@@ -183,6 +183,16 @@ contextBridge.exposeInMainWorld('aegis', {
     ipcRenderer.invoke(IPC_CHANNELS.THREADS_STEER, { message, type }),
   getMissionQueue: () =>
     ipcRenderer.invoke(IPC_CHANNELS.THREADS_QUEUE_LIST),
+  listRolePrompts: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROMPTS_LIST),
+  setPromptOverlay: (role: string, overlayText: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROMPTS_SET_OVERLAY, { role, overlayText }),
+  revertPromptOverlay: (role: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROMPTS_REVERT_OVERLAY, { role }),
+  tryPromptOverlayOnFixtures: (role: string, overlayText: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROMPTS_TRY_FIXTURES, { role, overlayText }),
+  attemptEditLockedPromptSection: (role: string, sectionId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PROMPTS_EDIT_LOCKED_ATTEMPT, { role, sectionId }),
 
   // Settings & Credentials (Issue #133)
   getSettings: () =>

@@ -24,7 +24,24 @@ async function runTests() {
   assert.strictEqual(goodOverlay.ok, true);
   const updated = promptReg.getEffectivePrompt('actor');
   assert(updated.systemPrompt.includes('Please summarize all findings in bullet points.'));
-  console.log('✓ PromptRegistry locked sections and safe user overlays verified');
+
+  // Issue #245 [WSP-05]: Markdown roles, locked edit rejection, marker escaping, pinning, revert
+  const roles = promptReg.listRolePrompts();
+  assert(roles.some((r) => r.role === 'actor') && roles.some((r) => r.role === 'summariser'));
+  const editLocked = promptReg.attemptEditLockedSection('actor', 'safety_boundary');
+  assert.strictEqual(editLocked.ok, false);
+
+  // Pin running mission prompt, then change overlay -> pinned mission keeps original prompt
+  promptReg.pinMissionPrompt('m_pin_1', 'actor');
+  promptReg.setUserOverlay('actor', 'CHANGED OVERLAY <!-- locked:start -->');
+  const pinnedEffective = promptReg.getEffectivePrompt('actor', { missionId: 'm_pin_1' });
+  assert(!pinnedEffective.systemPrompt.includes('CHANGED OVERLAY'), 'Running mission must keep pinned version');
+  const newMissionEffective = promptReg.getEffectivePrompt('actor');
+  assert(newMissionEffective.systemPrompt.includes('[escaped-locked-marker]'));
+  promptReg.releasePinnedPrompt('m_pin_1');
+  promptReg.revertUserOverlay('actor');
+  assert(!promptReg.getEffectivePrompt('actor').systemPrompt.includes('CHANGED OVERLAY'));
+  console.log('✓ PromptRegistry locked sections, pinning, escaping, and revert verified');
 
   // 2. Issue #211: MidRunSteeringQueue
   console.log('Testing MidRunSteeringQueue...');

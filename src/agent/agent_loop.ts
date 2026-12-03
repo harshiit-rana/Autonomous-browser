@@ -359,6 +359,7 @@ export class AgentLoop {
 
     // Decide
     const effective = PromptRegistry.getInstance().getEffectivePrompt(this.deps.systemPromptRole ?? 'actor', {
+      missionId: this.deps.missionId,
       url: snapshot.url,
       brief: this.deps.goal || undefined,
       profileId: this.deps.profileId,

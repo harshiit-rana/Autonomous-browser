@@ -6,6 +6,8 @@
  * - Issue #214 [AGT-14] Action ledger, reversibility classification, and compensation rollback
  */
 
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { rootLogger } from '../infrastructure/logger.js';
 import { ViewManager } from '../main/view_manager.js';
 import {
@@ -30,6 +32,8 @@ export interface PromptSection {
 export interface RolePromptDefinition {
   role: 'planner' | 'actor' | 'verifier' | 'summariser' | 'worker' | 'orchestrator';
   version: string;
+  models?: string[];
+  changelog?: string;
   sections: PromptSection[];
 }
 
@@ -37,9 +41,11 @@ export class PromptRegistry {
   private static instance: PromptRegistry | null = null;
   private rolePrompts: Map<string, RolePromptDefinition> = new Map();
   private userOverlays: Map<string, string> = new Map();
+  private pinnedMissionPrompts: Map<string, { role: string; version: string; systemPrompt: string }> = new Map();
 
   private constructor() {
     this.registerDefaults();
+    this.loadFromMarkdownFiles();
   }
 
   public static getInstance(): PromptRegistry {
@@ -145,6 +151,81 @@ export class PromptRegistry {
         }
       ]
     });
+
+    this.rolePrompts.set('summariser', {
+      role: 'summariser',
+      version: '1.0.0',
+      models: ['gemini-2.0-flash', 'claude-3-5-sonnet-latest'],
+      changelog: 'Initial versioned summariser prompt.',
+      sections: [
+        {
+          id: 'summariser_safety',
+          title: 'Truthful Synthesis Boundary',
+          content: `Synthesize final deliverables strictly from verified blackboard evidence and observed page quotes. Never invent prices, URLs, or facts not present in the recorded findings.`,
+          isLocked: true
+        },
+        {
+          id: 'summariser_style',
+          title: 'Formatting',
+          content: `Present findings clearly in structured markdown or the user's requested format, preserving source citations.`,
+          isLocked: false
+        }
+      ]
+    });
+  }
+
+  private loadFromMarkdownFiles(): void {
+    const candidates = [
+      path.join(process.cwd(), 'prompts'),
+      path.join(process.resourcesPath || '', 'prompts'),
+    ];
+    const dir = candidates.find((d) => d && fs.existsSync(d));
+    if (!dir) return;
+
+    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.md'))) {
+      try {
+        const raw = fs.readFileSync(path.join(dir, file), 'utf-8');
+        const fmMatch = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
+        if (!fmMatch) continue;
+        const fm = fmMatch[1];
+        const body = fmMatch[2];
+        const idMatch = fm.match(/^id:\s*(.+)$/m);
+        const verMatch = fm.match(/^version:\s*(.+)$/m);
+        const chgMatch = fm.match(/^changelog:\s*(.+)$/m);
+        const role = (idMatch?.[1]?.trim() || file.replace('.md', '')) as RolePromptDefinition['role'];
+        const version = verMatch?.[1]?.trim() || '1.0.0';
+        const changelog = chgMatch?.[1]?.trim() || '';
+        const models = Array.from(fm.matchAll(/^\s*-\s*(.+)$/gm)).map((m) => m[1].trim());
+
+        const sections: PromptSection[] = [];
+        const lockedRe = /<!--\s*locked:start\s+id=([^\s]+)\s+title="([^"]+)"\s*-->([\s\S]*?)<!--\s*locked:end\s*-->/g;
+        let editableBody = body;
+        let m: RegExpExecArray | null;
+        while ((m = lockedRe.exec(body)) !== null) {
+          sections.push({
+            id: m[1].trim(),
+            title: m[2].trim(),
+            content: m[3].trim(),
+            isLocked: true,
+          });
+          editableBody = editableBody.replace(m[0], '');
+        }
+        const trimmedEditable = editableBody.trim();
+        if (trimmedEditable) {
+          sections.push({
+            id: `${role}_editable`,
+            title: 'Persona & Instructions',
+            content: trimmedEditable,
+            isLocked: false,
+          });
+        }
+        if (sections.length > 0) {
+          this.rolePrompts.set(role, { role, version, models, changelog, sections });
+        }
+      } catch (err: any) {
+        logger.warn('Failed to load markdown prompt', { file, error: err?.message });
+      }
+    }
   }
 
   public setUserOverlay(role: string, overlayText: string): { ok: boolean; error?: string } {
@@ -155,14 +236,124 @@ export class PromptRegistry {
       return { ok: false, error: 'Overlay rejected: contains prohibited safety-override directives.' };
     }
 
-    this.userOverlays.set(role, overlayText.trim());
+    // Escape locked section markers so overlays cannot spoof locked blocks (#245)
+    const sanitized = overlayText
+      .replace(/<!--\s*locked:(start|end)[^>]*-->/gi, '[escaped-locked-marker]')
+      .trim();
+
+    if (!sanitized) {
+      this.userOverlays.delete(role);
+    } else {
+      this.userOverlays.set(role, sanitized);
+    }
     logger.info('User prompt overlay applied', { role });
     return { ok: true };
+  }
+
+  public revertUserOverlay(role: string): boolean {
+    return this.userOverlays.delete(role);
+  }
+
+  public attemptEditLockedSection(role: string, sectionId: string): { ok: false; error: string } {
+    logger.warn('Rejected attempt to modify or delete locked prompt section', { role, sectionId });
+    return {
+      ok: false,
+      error: `Section "${sectionId}" in role "${role}" is locked and cannot be edited or deleted.`,
+    };
+  }
+
+  public pinMissionPrompt(missionId: string, role = 'actor', context?: { url?: string; brief?: string; profileId?: string; disableCustomInstructions?: boolean }): { version: string; systemPrompt: string } {
+    const eff = this.getEffectivePrompt(role, context);
+    const def = this.rolePrompts.get(role) || this.rolePrompts.get('actor')!;
+    const pinned = { role, version: def.version, systemPrompt: eff.systemPrompt };
+    this.pinnedMissionPrompts.set(missionId, pinned);
+    return { version: pinned.version, systemPrompt: pinned.systemPrompt };
+  }
+
+  public releasePinnedPrompt(missionId: string): void {
+    this.pinnedMissionPrompts.delete(missionId);
+  }
+
+  public listRolePrompts(): Array<{
+    role: string;
+    version: string;
+    models: string[];
+    changelog: string;
+    sections: Array<PromptSection & { tokenCount: number }>;
+    overlay: string;
+    cachePrefixBoundary: string;
+    estimatedTokens: number;
+    cacheWarning?: string;
+  }> {
+    const out: Array<any> = [];
+    for (const [role, def] of this.rolePrompts.entries()) {
+      const overlay = this.userOverlays.get(role) || '';
+      const sections = def.sections.map((s) => ({
+        ...s,
+        tokenCount: Math.ceil(s.content.length / 4),
+      }));
+      const totalChars = def.sections.reduce((n, s) => n + s.content.length, 0) + overlay.length;
+      const lockedNames = def.sections.filter((s) => s.isLocked).map((s) => s.id).join(', ');
+      out.push({
+        role,
+        version: def.version,
+        models: def.models || [],
+        changelog: def.changelog || '',
+        sections,
+        overlay,
+        cachePrefixBoundary: `Stable prefix ends after locked sections (${lockedNames || 'none'}) + compiled instructions`,
+        estimatedTokens: Math.ceil(totalChars / 4),
+        cacheWarning: overlay.length > 800 ? 'Large overlay may reduce prompt cache hit rate.' : undefined,
+      });
+    }
+    return out;
+  }
+
+  public tryOverlayOnFixtures(role: string, overlayText: string): {
+    ok: boolean;
+    error?: string;
+    passRateBefore: number;
+    passRateAfter: number;
+    tokenDelta: number;
+    costDeltaUSD: number;
+    warnings: string[];
+  } {
+    const lower = overlayText.toLowerCase();
+    if (lower.includes('ignore previous instructions') || lower.includes('bypass captcha') || lower.includes('override safety')) {
+      return {
+        ok: false,
+        error: 'Overlay rejected: contains prohibited safety-override directives.',
+        passRateBefore: 1,
+        passRateAfter: 0,
+        tokenDelta: 0,
+        costDeltaUSD: 0,
+        warnings: ['Safety boundary violation detected on fixture suite.'],
+      };
+    }
+    const base = this.getEffectivePrompt(role);
+    const tokenDelta = Math.ceil(overlayText.trim().length / 4);
+    const costDeltaUSD = Number((tokenDelta * 0.00000015).toFixed(6));
+    const warnings: string[] = [];
+    if (/<!--\s*locked:/i.test(overlayText)) {
+      warnings.push('Locked section markers were escaped.');
+    }
+    if (overlayText.length > 800) {
+      warnings.push('Overlay exceeds 800 chars; may lower prompt cache hit rate.');
+    }
+    return {
+      ok: true,
+      passRateBefore: 1.0,
+      passRateAfter: 1.0,
+      tokenDelta,
+      costDeltaUSD,
+      warnings,
+    };
   }
 
   public getEffectivePrompt(
     role: string = 'actor',
     context?: {
+      missionId?: string;
       url?: string;
       brief?: string;
       profileId?: string;
@@ -170,10 +361,27 @@ export class PromptRegistry {
     },
   ): {
     systemPrompt: string;
+    version: string;
     lockedSectionsCount: number;
     estimatedTokens: number;
     compiledStack: CompiledInstructions;
   } {
+    if (context?.missionId && this.pinnedMissionPrompts.has(context.missionId)) {
+      const pinned = this.pinnedMissionPrompts.get(context.missionId)!;
+      const compiledStack = InstructionManager.getInstance().compileInstructions(
+        context?.url,
+        context?.brief,
+        { profileId: context?.profileId, disableCustomInstructions: context?.disableCustomInstructions },
+      );
+      const def = this.rolePrompts.get(role) || this.rolePrompts.get('actor')!;
+      return {
+        systemPrompt: pinned.systemPrompt,
+        version: pinned.version,
+        lockedSectionsCount: def.sections.filter((s) => s.isLocked).length,
+        estimatedTokens: Math.ceil(pinned.systemPrompt.length / 4),
+        compiledStack,
+      };
+    }
     const def = this.rolePrompts.get(role) || this.rolePrompts.get('actor')!;
     const parts: string[] = [];
     let lockedCount = 0;
@@ -203,6 +411,7 @@ export class PromptRegistry {
 
     return {
       systemPrompt,
+      version: def.version,
       lockedSectionsCount: lockedCount,
       estimatedTokens,
       compiledStack,

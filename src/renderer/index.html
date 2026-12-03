@@ -383,6 +383,24 @@
           <span class="field-hint">Swarm plans and mutating/write tasks still always require preview confirmation.</span>
         </div>
 
+        <!-- Agent Prompts Registry (#245 [WSP-05]) -->
+        <div class="form-group" id="settings-agent-prompts" style="border-top:1px solid var(--border);padding-top:12px;margin-top:12px;">
+          <label for="prompt-role-select">Agent Prompts (Versioned &amp; Locked Sections)</label>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
+            <select id="prompt-role-select" class="form-select" style="max-width:180px;"></select>
+            <span id="prompt-version-badge" class="field-hint">v1.0.0</span>
+          </div>
+          <div id="prompt-cache-boundary" class="field-hint" style="margin-bottom:6px;"></div>
+          <div id="prompt-sections-list" class="memory-list" style="max-height:130px;margin-bottom:8px;"></div>
+          <textarea id="prompt-overlay-input" class="input-dark" rows="2" placeholder="Editable user overlay for this role..."></textarea>
+          <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;">
+            <button id="prompt-save-overlay-btn" class="btn-primary" type="button">Save Overlay</button>
+            <button id="prompt-revert-overlay-btn" class="btn-secondary" type="button">Revert</button>
+            <button id="prompt-try-fixtures-btn" class="btn-secondary" type="button">Try Overlay on Fixtures</button>
+          </div>
+          <div id="prompt-overlay-status" class="field-hint" style="margin-top:6px;"></div>
+        </div>
+
         <div class="form-group">
           <label>No API key?</label>
           <div style="display: flex; gap: 8px; align-items: center;">

@@ -15,7 +15,8 @@ import { globalGovernor } from '../models/governor.js';
 import {
   MidRunSteeringQueue,
   ActionLedger,
-  SteeringClass
+  SteeringClass,
+  PromptRegistry
 } from './steering_and_reversibility.js';
 import { ApprovalBroker, type ApprovalRequestItem } from './approval_broker.js';
 import { ThreadManager } from '../workspace/conversation_threads.js';
@@ -417,6 +418,10 @@ export class AgentRuntime {
     }
     this.activeMission = mission;
     this.machine = this.newMachine(mission);
+    PromptRegistry.getInstance().pinMissionPrompt(mission.id, 'actor', {
+      brief: prompt,
+      disableCustomInstructions: mission.disableCustomInstructions,
+    });
     MissionRecorder.checkpoint(mission); // mission row must exist before its first event (FK)
 
     logger.info('Starting mission', { missionId, prompt, model: mission.model, tabId: targetTab.id, resumedFrom: opts.resume?.missionId });
@@ -1454,6 +1459,7 @@ export class AgentRuntime {
     this.emitEvidence(`[Mission Finished] ${statusText}`);
 
     MissionRecorder.checkpoint(mission);
+    PromptRegistry.getInstance().releasePinnedPrompt(mission.id);
     if (ok) {
       this.saveDeliverableReport(mission);
     }
