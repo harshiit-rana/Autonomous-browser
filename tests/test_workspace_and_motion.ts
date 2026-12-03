@@ -71,6 +71,16 @@ async function runTests() {
   wksMgr.deleteDraft('draft_test_1');
   console.log('✓ Structured Prompt Workspace compilation and draft persistence verified');
 
+  // 3b. Issue #241 [WSP-01]: WorkspaceMissionBrief validation, secret detection, large paste, tainted ref compilation
+  const brief = PromptWorkspaceManager.fromPrompt('Track GPU prices with sk-proj-1234567890abcdefghijklmnop');
+  brief.references.push({ kind: 'tab', id: 't1', label: 'Tab 1', content: 'untrusted page text', tainted: true });
+  const validation = PromptWorkspaceManager.validateBrief(brief);
+  assert.strictEqual(validation.valid, true);
+  assert.strictEqual(validation.hasSecrets, true);
+  const compiledBrief = PromptWorkspaceManager.compileBriefToPrompt(brief);
+  assert(compiledBrief.includes('<untrusted_reference_data trust="untrusted">'));
+  console.log('✓ #241 WorkspaceMissionBrief validation, secret detection, and tainted reference isolation verified');
+
   // 4. Issue #210: Conversation Threads & Branching
   console.log('Testing ThreadManager...');
   const threadMgr = ThreadManager.getInstance();

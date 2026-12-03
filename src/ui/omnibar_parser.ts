@@ -6,12 +6,15 @@
 
 import { UrlClassifier } from '../browser/url_classifier.js';
 
+export type OmnibarMode = 'auto' | 'browse' | 'do';
+
 export interface OmnibarIntent {
   rawInput: string;
   type: 'url' | 'search' | 'agent_command';
   command?: 'swarm' | 'research' | 'extract' | 'mcts' | 'summarize' | 'do';
   targetUrl?: string;
   prompt?: string;
+  ambiguous?: boolean;
   options?: Record<string, string>;
   eTLDPlusOne?: string;
   securityIndicator?: string;
@@ -25,7 +28,11 @@ export class OmnibarParser {
     return res.type === 'url';
   }
 
-  public static parse(input: string, defaultSearchUrl: string = 'https://www.google.com/search?q='): OmnibarIntent {
+  public static parse(
+    input: string,
+    defaultSearchUrl: string = 'https://www.google.com/search?q=',
+    mode: OmnibarMode = 'auto'
+  ): OmnibarIntent {
     const trimmed = input.trim();
     if (!trimmed) {
       return { rawInput: '', type: 'search', prompt: '' };
@@ -70,9 +77,27 @@ export class OmnibarParser {
       };
     }
 
-    // 3. Natural Language Agent Prompt vs Web Search
-    // Imperative verbs indicating multi-step autonomous browsing tasks
+    // 3. Explicit Mode Toggle or Natural Language Agent Prompt vs Web Search
+    if (mode === 'browse') {
+      return {
+        rawInput: trimmed,
+        type: 'search',
+        targetUrl: `${defaultSearchUrl}${encodeURIComponent(trimmed)}`,
+        prompt: trimmed
+      };
+    }
+
+    if (mode === 'do') {
+      return {
+        rawInput: trimmed,
+        type: 'agent_command',
+        command: 'do',
+        prompt: trimmed
+      };
+    }
+
     const isAgentPrompt = /^(find|search for|extract|compare|monitor|track|buy|book|summarize|fill|download|analyze|login to|navigate to|scrape)\b/i.test(trimmed);
+    const hasSideEffectVerb = /\b(buy|purchase|submit|delete|pay|book|order|transfer|send)\b/i.test(trimmed);
 
     if (isAgentPrompt) {
       const cmd: OmnibarIntent['command'] = /^(find|search for)\b/i.test(trimmed) ? 'do' : 'swarm';
@@ -96,6 +121,7 @@ export class OmnibarParser {
       type: 'search',
       targetUrl: finalSearchUrl,
       prompt: trimmed,
+      ambiguous: hasSideEffectVerb,
       eTLDPlusOne: OmnibarParser.classifier.extractETLDPlusOne(finalSearchUrl),
       securityIndicator: 'secure'
     };

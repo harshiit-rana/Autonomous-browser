@@ -511,6 +511,11 @@ export const IPC_CHANNELS = {
   MISSION_EVENTS_GET: 'mission:events_get',
   REPLAY_LOAD: 'replay:load',
   REPLAY_EXPORT: 'replay:export',
+  WORKSPACE_DRAFT_GET: 'workspace:draft:get',
+  WORKSPACE_DRAFT_SAVE: 'workspace:draft:save',
+  WORKSPACE_BRIEF_VALIDATE: 'workspace:brief:validate',
+  WORKSPACE_MISSION_START: 'workspace:mission:start',
+  WORKSPACE_ATTACHMENT_ADD: 'workspace:attachment:add',
   DATA_EXPORT: 'data:export',
   DATA_IMPORT: 'data:import',
 
