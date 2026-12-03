@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-03",
+  "suite": "prompt_registry_baseline",
+  "prompts": ["actor", "worker", "verifier", "orchestrator", "summariser"],
+  "passRate": 1.0,
+  "avgTokens": 412,
+  "notes": "Baseline eval record for versioned prompts (#245 [WSP-05])."
+}

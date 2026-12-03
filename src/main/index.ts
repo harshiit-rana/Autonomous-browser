@@ -677,6 +677,38 @@ class MainApp {
       }
     );
 
+    // System Prompt Registry (#245 [WSP-05])
+    registerTypedHandler<void, any>(IPC_CHANNELS.PROMPTS_LIST, getChrome, () => {
+      const { PromptRegistry } = require('../agent/steering_and_reversibility.js');
+      return PromptRegistry.getInstance().listRolePrompts();
+    });
+    registerTypedHandler<{ role: string; overlayText: string }, any>(IPC_CHANNELS.PROMPTS_SET_OVERLAY, getChrome, (req) => {
+      const { PromptRegistry } = require('../agent/steering_and_reversibility.js');
+      return PromptRegistry.getInstance().setUserOverlay(String(req?.role || 'actor'), String(req?.overlayText || ''));
+    });
+    registerTypedHandler<{ role: string }, boolean>(IPC_CHANNELS.PROMPTS_REVERT_OVERLAY, getChrome, (req) => {
+      const { PromptRegistry } = require('../agent/steering_and_reversibility.js');
+      return PromptRegistry.getInstance().revertUserOverlay(String(req?.role || 'actor'));
+    });
+    registerTypedHandler<{ role: string; overlayText: string }, any>(IPC_CHANNELS.PROMPTS_TRY_FIXTURES, getChrome, (req) => {
+      const { PromptRegistry } = require('../agent/steering_and_reversibility.js');
+      return PromptRegistry.getInstance().tryOverlayOnFixtures(String(req?.role || 'actor'), String(req?.overlayText || ''));
+    });
+    registerTypedHandler<{ role: string; sectionId: string }, any>(IPC_CHANNELS.PROMPTS_EDIT_LOCKED_ATTEMPT, getChrome, (req) => {
+      const { PromptRegistry } = require('../agent/steering_and_reversibility.js');
+      try {
+        new AuditLog().logAction({
+          missionId: 'settings',
+          actor: 'user',
+          action: 'prompt_edit_locked_attempt',
+          decision: 'deny',
+          targetOrigin: 'prompt-registry',
+          details: { role: req?.role, sectionId: req?.sectionId },
+        });
+      } catch {}
+      return PromptRegistry.getInstance().attemptEditLockedSection(String(req?.role || 'actor'), String(req?.sectionId || ''));
+    });
+
     // Conversation Threads & Mission Queue (#244 [WSP-04])
     registerTypedHandler<{ query?: string; status?: string }, any>(IPC_CHANNELS.THREADS_LIST, getChrome, (req) => {
       const { ThreadManager } = require('../workspace/conversation_threads.js');

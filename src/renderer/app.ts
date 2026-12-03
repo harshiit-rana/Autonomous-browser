@@ -1002,6 +1002,10 @@ export class BrowserApp {
     this.cancelSettingsBtn.addEventListener('click', () => this.closeSettings());
     this.saveSettingsBtn.addEventListener('click', () => this.saveSettings());
     this.settingsProvider.addEventListener('change', () => this.updateProviderVisibility());
+    document.getElementById('prompt-role-select')?.addEventListener('change', () => this.renderSelectedAgentPrompt());
+    document.getElementById('prompt-save-overlay-btn')?.addEventListener('click', () => void this.savePromptOverlayFromUi());
+    document.getElementById('prompt-revert-overlay-btn')?.addEventListener('click', () => void this.revertPromptOverlayFromUi());
+    document.getElementById('prompt-try-fixtures-btn')?.addEventListener('click', () => void this.tryPromptOverlayFromUi());
     document.getElementById('replay-demo-btn')?.addEventListener('click', () => this.startReplayDemo());
     document.getElementById('settings-replay-demo-btn')?.addEventListener('click', () => {
       this.closeSettings();
@@ -1693,6 +1697,94 @@ export class BrowserApp {
     }
   }
 
+  private agentPromptsCache: any[] = [];
+
+  private async refreshAgentPromptsInSettings(): Promise<void> {
+    const res = await (window as any).aegis?.listRolePrompts?.();
+    const list: any[] = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+    this.agentPromptsCache = list;
+    const sel = document.getElementById('prompt-role-select') as HTMLSelectElement | null;
+    if (sel) {
+      const prev = sel.value;
+      sel.innerHTML = '';
+      for (const item of list) {
+        const opt = document.createElement('option');
+        opt.value = item.role;
+        opt.textContent = `${item.role} (v${item.version})`;
+        sel.appendChild(opt);
+      }
+      if (prev && list.some((i) => i.role === prev)) sel.value = prev;
+    }
+    this.renderSelectedAgentPrompt();
+  }
+
+  private renderSelectedAgentPrompt(): void {
+    const sel = document.getElementById('prompt-role-select') as HTMLSelectElement | null;
+    const role = sel?.value || 'actor';
+    const item = this.agentPromptsCache.find((p) => p.role === role);
+    if (!item) return;
+
+    const verEl = document.getElementById('prompt-version-badge');
+    if (verEl) verEl.textContent = `v${item.version} · ~${item.estimatedTokens} tokens`;
+    const cacheEl = document.getElementById('prompt-cache-boundary');
+    if (cacheEl) cacheEl.textContent = item.cachePrefixBoundary || '';
+    const overlayEl = document.getElementById('prompt-overlay-input') as HTMLTextAreaElement | null;
+    if (overlayEl) overlayEl.value = item.overlay || '';
+
+    const listEl = document.getElementById('prompt-sections-list');
+    if (listEl) {
+      listEl.innerHTML = '';
+      for (const s of (item.sections || [])) {
+        const row = document.createElement('div');
+        row.className = 'memory-row';
+        const head = document.createElement('div');
+        head.className = 'memory-row-head';
+        head.textContent = `${s.isLocked ? '[LOCKED]' : '[EDITABLE]'} ${s.title} (~${s.tokenCount} tok)`;
+        const body = document.createElement('div');
+        body.className = 'memory-row-body';
+        body.textContent = s.content;
+        row.append(head, body);
+        listEl.appendChild(row);
+      }
+    }
+  }
+
+  private async savePromptOverlayFromUi(): Promise<void> {
+    const sel = document.getElementById('prompt-role-select') as HTMLSelectElement | null;
+    const overlayEl = document.getElementById('prompt-overlay-input') as HTMLTextAreaElement | null;
+    const statusEl = document.getElementById('prompt-overlay-status');
+    const role = sel?.value || 'actor';
+    const res = await (window as any).aegis?.setPromptOverlay?.(role, overlayEl?.value || '');
+    const data = res?.data || res;
+    if (statusEl) {
+      statusEl.textContent = data?.ok ? `Saved overlay for ${role}.` : (data?.error || 'Overlay rejected.');
+    }
+    await this.refreshAgentPromptsInSettings();
+  }
+
+  private async revertPromptOverlayFromUi(): Promise<void> {
+    const sel = document.getElementById('prompt-role-select') as HTMLSelectElement | null;
+    const statusEl = document.getElementById('prompt-overlay-status');
+    const role = sel?.value || 'actor';
+    await (window as any).aegis?.revertPromptOverlay?.(role);
+    if (statusEl) statusEl.textContent = `Reverted overlay for ${role}.`;
+    await this.refreshAgentPromptsInSettings();
+  }
+
+  private async tryPromptOverlayFromUi(): Promise<void> {
+    const sel = document.getElementById('prompt-role-select') as HTMLSelectElement | null;
+    const overlayEl = document.getElementById('prompt-overlay-input') as HTMLTextAreaElement | null;
+    const statusEl = document.getElementById('prompt-overlay-status');
+    const role = sel?.value || 'actor';
+    const res = await (window as any).aegis?.tryPromptOverlayOnFixtures?.(role, overlayEl?.value || '');
+    const d = res?.data || res;
+    if (statusEl && d) {
+      statusEl.textContent = d.ok
+        ? `Fixtures: passRate ${Math.round(d.passRateBefore * 100)}% -> ${Math.round(d.passRateAfter * 100)}%, +${d.tokenDelta} tokens (~+$${d.costDeltaUSD})${d.warnings?.length ? ` | ${d.warnings.join('; ')}` : ''}`
+        : `Rejected: ${d.error}`;
+    }
+  }
+
   private async openSettings(opts?: { provider?: string; notice?: string }): Promise<void> {
     const aegis = (window as any).aegis;
     if (!aegis?.getSettings) return;
@@ -1716,6 +1808,7 @@ export class BrowserApp {
           this.settingsMotionMode.value = settings.motionMode;
         }
       }
+      await this.refreshAgentPromptsInSettings();
     } catch (err) {
       console.error('Failed to load settings', err);
     }
