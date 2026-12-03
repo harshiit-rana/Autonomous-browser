@@ -3,7 +3,9 @@ import { BatchJobRunner } from '../src/automation/batch_runner.js';
 import { FlightRecorder } from '../src/automation/flight_recorder.js';
 import { AutonomousFormFiller } from '../src/automation/form_filler.js';
 import { AutonomousResearchAgent } from '../src/automation/research_agent.js';
-import { MemoryStore } from '../src/memory/memory_store.js';
+import { AegisDb } from '../src/infrastructure/db.js';
+import { MemoriesRepo } from '../src/infrastructure/repos/safety_repo.js';
+import { MemoryService } from '../src/memory/service.js';
 import { SharedBlackboard } from '../src/swarm/blackboard.js';
 import { IndexedElement } from '../src/core/dom_indexer.js';
 import * as assert from 'node:assert';
@@ -70,16 +72,17 @@ function testFormFiller() {
   console.log('✓ AutonomousFormFiller verified!\n');
 }
 
-function testResearchAgent() {
+async function testResearchAgent() {
   console.log('--- Testing AutonomousResearchAgent ---');
-  const memory = new MemoryStore(':memory:');
+  const db = AegisDb.open(':memory:');
+  const memory = new MemoryService(new MemoriesRepo(db));
   const bb = new SharedBlackboard();
   const agent = new AutonomousResearchAgent(memory, bb);
 
   const subQueries = agent.generateSubQueries('DeepSeek R1');
   assert.strictEqual(subQueries.length, 3);
 
-  agent.recordFinding({
+  await agent.recordFinding({
     query: 'DeepSeek R1 overview',
     sourceUrl: 'https://deepseek.com/r1',
     title: 'DeepSeek-R1 Architecture',
@@ -87,11 +90,11 @@ function testResearchAgent() {
     extractedFacts: ['Trained with pure RL without human supervised fine tuning.']
   });
 
-  const fts = memory.searchFTS('DeepSeek RL');
+  const fts = await memory.search('DeepSeek RL', { k: 5 });
   assert.strictEqual(fts.length >= 1, true);
   assert.strictEqual(bb.getAllEvidence().length, 1);
 
-  memory.close();
+  db.close();
   console.log('✓ AutonomousResearchAgent verified!\n');
 }
 
@@ -99,7 +102,7 @@ async function main() {
   testBatchRunner();
   testFlightRecorder();
   testFormFiller();
-  testResearchAgent();
+  await testResearchAgent();
 }
 
 main().catch(err => {

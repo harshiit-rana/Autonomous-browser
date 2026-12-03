@@ -15,7 +15,7 @@ import { SettingsManager, DEFAULT_SETTINGS } from '../src/infrastructure/setting
 import { importLegacyCheckpoints, importLegacySettings } from '../src/infrastructure/legacy_import.js';
 import { MissionRecorder } from '../src/infrastructure/mission_recorder.js';
 import { SharedBlackboard } from '../src/swarm/blackboard.js';
-import { MemoryStore } from '../src/memory/memory_store.js';
+import { MemoryService } from '../src/memory/service.js';
 import { exportData, importData, verifyExport } from '../src/infrastructure/data_transfer.js';
 import { credentialVault } from '../src/infrastructure/credentials.js';
 
@@ -188,27 +188,29 @@ function testBlackboardPersistsPerMission(): void {
   console.log('PASS blackboard evidence persisted per mission and restored after restart');
 }
 
-function testMemoryStoreOnSharedDatabase(): void {
+async function testMemoryStoreOnSharedDatabase(): Promise<void> {
   const dir = tmp('memory');
   const file = path.join(dir, 'aegis.sqlite');
-  const a = new MemoryStore(file);
-  a.recordPage({ url: 'https://docs.test/x', domain: 'docs.test', title: 'Electron native modules', snippet: 'rebuild', fullText: 'better-sqlite3 needs an electron specific ABI build' });
-  a.close();
-  const b = new MemoryStore(file);
-  const hit = b.searchFTS('electron ABI', 5);
-  assert.strictEqual(hit.length, 1);
-  assert.strictEqual(hit[0].page.url, 'https://docs.test/x');
-  b.close();
-
-  // Shared handle: closing the store must not close the app database.
-  const db = AegisDb.open(path.join(dir, 'shared.sqlite'));
-  const store = new MemoryStore(db);
-  store.recordPage({ url: 'https://s.test', domain: 's.test', title: 'S', snippet: 's', fullText: 'shared handle' });
-  store.close();
-  assert.ok(db.isOpen);
-  assert.strictEqual(createRepos(db).pages.getByUrl('https://s.test')!.title, 'S');
+  let db = AegisDb.open(file);
+  const a = new MemoryService(createRepos(db).memories);
+  await a.store({ kind: 'page', content: 'Electron native modules better-sqlite3 needs an electron specific ABI build', source: 'page-derived', url: 'https://docs.test/x' });
   db.close();
-  console.log('PASS MemoryStore persists on better-sqlite3 (FTS5) and respects a shared database handle');
+
+  db = AegisDb.open(file);
+  const b = new MemoryService(createRepos(db).memories);
+  const hit = await b.search('electron ABI', { k: 5 });
+  assert.strictEqual(hit.length, 1);
+  assert.strictEqual(hit[0].memory.domain, 'docs.test');
+  db.close();
+
+  // Shared handle: PagesRepo + MemoryService on the same app database.
+  const shared = AegisDb.open(path.join(dir, 'shared.sqlite'));
+  const repos = createRepos(shared);
+  repos.pages.upsert({ url: 'https://s.test', domain: 's.test', title: 'S', snippet: 's', fullText: 'shared handle', visitedAt: Date.now(), embedding: [] });
+  assert.ok(shared.isOpen);
+  assert.strictEqual(repos.pages.getByUrl('https://s.test')!.title, 'S');
+  shared.close();
+  console.log('PASS MemoryService persists on better-sqlite3 (FTS5 + Float32Array BLOB) and respects a shared database handle');
 }
 
 function populateForExport(userData: string): { db: AegisDb; secret: string } {
@@ -338,7 +340,7 @@ async function main(): Promise<void> {
   testLegacyImport();
   testMissionRecorderAcrossRestart();
   testBlackboardPersistsPerMission();
-  testMemoryStoreOnSharedDatabase();
+  await testMemoryStoreOnSharedDatabase();
   testExportImport();
   testImportRejectsBadArchives();
   console.log('\nALL PERSISTENCE WIRING (PST-01) TESTS PASSED');

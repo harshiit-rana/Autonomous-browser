@@ -605,6 +605,32 @@ class MainApp {
       }
     );
 
+    // Memory Manager (#240 [PST-02])
+    registerTypedHandler<{ limit?: number }, any>(IPC_CHANNELS.MEMORY_LIST, getChrome, (req) => {
+      return AgentRuntime.getInstance().getMemoryService()?.list(req?.limit ?? 100) ?? [];
+    });
+    registerTypedHandler<{ query: string; k?: number }, any>(IPC_CHANNELS.MEMORY_SEARCH, getChrome, async (req) => {
+      const svc = AgentRuntime.getInstance().getMemoryService();
+      if (!svc) return [];
+      return svc.search(String(req?.query || ''), { k: req?.k ?? 20 });
+    });
+    registerTypedHandler<{ kind?: string; content: string; source?: any }, any>(IPC_CHANNELS.MEMORY_ADD, getChrome, async (req) => {
+      const svc = AgentRuntime.getInstance().getMemoryService();
+      if (!svc) return { stored: false, reason: 'db_unavailable' };
+      return svc.store({ kind: req?.kind || 'fact', content: String(req?.content || ''), source: req?.source || 'user' });
+    });
+    registerTypedHandler<{ id: string; content: string }, boolean>(IPC_CHANNELS.MEMORY_UPDATE, getChrome, async (req) => {
+      const svc = AgentRuntime.getInstance().getMemoryService();
+      if (!svc) return false;
+      return svc.update(String(req?.id || ''), String(req?.content || ''));
+    });
+    registerTypedHandler<{ id: string }, boolean>(IPC_CHANNELS.MEMORY_DELETE, getChrome, (req) => {
+      return AgentRuntime.getInstance().getMemoryService()?.delete(String(req?.id || '')) ?? false;
+    });
+    registerTypedHandler<void, string>(IPC_CHANNELS.MEMORY_EXPORT, getChrome, () => {
+      return AgentRuntime.getInstance().getMemoryService()?.exportJson() ?? '[]';
+    });
+
     // Flight Recorder & Replay (#236 [LIV-05])
     registerTypedHandler<{ missionId: string }, any>(
       IPC_CHANNELS.REPLAY_LOAD,

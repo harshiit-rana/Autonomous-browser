@@ -1,8 +1,8 @@
 {
   "total": 117,
   "verified": 1,
-  "partial": 73,
-  "notInApp": 43,
+  "partial": 75,
+  "notInApp": 41,
   "issues": [
     {
       "number": 101,
@@ -256,12 +256,17 @@
       "number": 110,
       "title": "[FND-08] Electron/Node runtime compatibility: pick an Electron version policy and an Electron-compatible SQLite",
       "kind": "code",
-      "result": "not-in-app",
+      "result": "partial",
       "evidence": [
         {
-          "path": "src/memory/memory_store.ts",
+          "path": "src/memory/service.ts",
           "type": "module",
-          "reachable": false
+          "reachable": true
+        },
+        {
+          "path": "src/infrastructure/repos/safety_repo.ts",
+          "type": "module",
+          "reachable": true
         },
         {
           "path": "package.json",
@@ -1873,17 +1878,17 @@
       "number": 178,
       "title": "[MEM-01] Memory store: real embeddings, vector index, Electron-compatible SQLite, retrieval quality evals",
       "kind": "code",
-      "result": "not-in-app",
+      "result": "partial",
       "evidence": [
         {
-          "path": "src/memory/memory_store.ts",
+          "path": "src/memory/service.ts",
           "type": "module",
-          "reachable": false
+          "reachable": true
         },
         {
-          "path": "src/memory/semantic_memory.ts",
+          "path": "src/infrastructure/repos/safety_repo.ts",
           "type": "module",
-          "reachable": false
+          "reachable": true
         },
         {
           "path": "tests/test_memory_and_vault.ts",

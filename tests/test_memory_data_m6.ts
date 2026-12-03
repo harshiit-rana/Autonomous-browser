@@ -13,7 +13,9 @@
 
 import assert from 'node:assert';
 import * as crypto from 'node:crypto';
-import { SemanticMemoryStore, SemanticEmbeddingEngine } from '../src/memory/semantic_memory.js';
+import { AegisDb } from '../src/infrastructure/db.js';
+import { MemoriesRepo } from '../src/infrastructure/repos/safety_repo.js';
+import { MemoryService, LocalSemanticEmbeddingProvider, cosineSimilarity } from '../src/memory/service.js';
 import { TaskMemoryManager } from '../src/memory/task_memory.js';
 import { HistoryRecallEngine } from '../src/memory/history_recall.js';
 import { AdvancedDataExtractor } from '../src/data/advanced_extraction.js';
@@ -26,45 +28,48 @@ async function runMilestoneM6Tests() {
   console.log('--- Testing Milestone M6: Memory, Data & Workflows (#178 - #184) ---\n');
 
   // ==========================================
-  // #178 [MEM-01] Semantic Memory & Embeddings
+  // #178 / #240 [PST-02] MemoryService & Embeddings
   // ==========================================
-  console.log('[#178 MEM-01] Testing Dense Semantic Embedding & Hybrid RAG Store...');
-  const memStore = new SemanticMemoryStore();
+  console.log('[#240 PST-02] Testing MemoryService, Float32Array BLOBs, FTS5 & PII Redaction...');
+  const db = AegisDb.open(':memory:');
+  const memRepo = new MemoriesRepo(db);
+  const memService = new MemoryService(memRepo);
+  const embedder = new LocalSemanticEmbeddingProvider();
 
-  // Dense semantic vectors (384 dimensions)
-  const v1 = SemanticEmbeddingEngine.computeEmbedding('Quantum computing hardware architectures');
-  const v2 = SemanticEmbeddingEngine.computeEmbedding('Quantum processor qubit coherence algorithms');
-  const v3 = SemanticEmbeddingEngine.computeEmbedding('French gourmet pastry baking recipes');
-
+  const [v1, v2, v3] = await embedder.embed([
+    'Automobile maintenance schedule and sedan tires',
+    'Car repair guide and vehicle oil change',
+    'French gourmet pastry baking recipes'
+  ]);
   assert.strictEqual(v1.length, 384);
-  assert.strictEqual(v2.length, 384);
-  assert.strictEqual(v3.length, 384);
-
-  // Cosine similarity: related quantum topics must score substantially higher than pastry recipes
-  const simRelated = SemanticEmbeddingEngine.cosineSimilarity(v1, v2);
-  const simUnrelated = SemanticEmbeddingEngine.cosineSimilarity(v1, v3);
-  assert.ok(simRelated > simUnrelated, `Expected related similarity (${simRelated}) > unrelated (${simUnrelated})`);
+  const simRelated = cosineSimilarity(v1, v2);
+  const simUnrelated = cosineSimilarity(v1, v3);
+  assert.ok(simRelated > simUnrelated, `Expected synonym similarity (${simRelated}) > unrelated (${simUnrelated})`);
 
   // Indexing with PII stripping & sensitive domain exclusion
-  const sensitiveIndex = memStore.indexPage({
-    url: 'https://chase.com/login',
-    title: 'Chase Banking',
-    fullText: 'Account balance and transactions'
+  const sensitiveIndex = await memService.store({
+    kind: 'page',
+    content: 'Account balance and transactions',
+    source: 'page-derived',
+    url: 'https://chase.com/login'
   });
-  assert.strictEqual(sensitiveIndex.indexed, false); // Sensitive domain excluded
+  assert.strictEqual(sensitiveIndex.stored, false);
 
-  const normalIndex = memStore.indexPage({
-    url: 'https://arxiv.org/abs/quantum-llm',
-    title: 'Quantum LLM Architectures',
-    fullText: 'We present a novel quantum transformer model using optical qubits with superconducting cavities.'
+  const normalIndex = await memService.store({
+    kind: 'research',
+    content: '<h1>Quantum LLM</h1><p>Novel quantum transformer model using optical qubits. Contact test@example.com</p>',
+    source: 'page-derived',
+    url: 'https://arxiv.org/abs/quantum-llm'
   });
-  assert.strictEqual(normalIndex.indexed, true);
+  assert.strictEqual(normalIndex.stored, true);
 
-  // Hybrid search
-  const searchResults = memStore.search('quantum transformer model', 3);
+  const searchResults = await memService.search('quantum transformer model', { k: 3 });
   assert.ok(searchResults.length > 0);
-  assert.ok(searchResults[0].chunk.title.includes('Quantum'));
-  console.log('✓ 384-dim semantic embeddings, sensitive domain exclusion, and hybrid RAG verified\n');
+  assert.ok(searchResults[0].memory.tainted === true);
+  assert.ok(!searchResults[0].snippet.includes('test@example.com'), 'PII must be redacted');
+  const promptBlock = MemoryService.formatForPrompt(searchResults);
+  assert.ok(promptBlock.includes('<untrusted_memory_data trust="untrusted">'));
+  console.log('✓ 384-dim semantic embeddings, PII redaction, domain exclusion, and tainted isolation verified\n');
 
   // ==========================================
   // #179 [MEM-02] Task Memory & Skills
@@ -121,11 +126,11 @@ async function runMilestoneM6Tests() {
   // #180 [MEM-03] Browsing History Recall
   // ==========================================
   console.log('[#180 MEM-03] Testing Browsing History Recall with Consent...');
-  const recallEngine = new HistoryRecallEngine();
+  const recallEngine = new HistoryRecallEngine(memService);
 
   // Default OFF: must not index without explicit opt-in
   assert.strictEqual(recallEngine.isOptedIn(), false);
-  const unconsented = recallEngine.onPageVisited({
+  const unconsented = await recallEngine.onPageVisited({
     url: 'https://developer.mozilla.org/WebGPU',
     title: 'WebGPU API',
     fullText: 'WebGPU exposes an API for performing operations on GPU'
@@ -136,16 +141,16 @@ async function runMilestoneM6Tests() {
   recallEngine.setEnabled(true);
   assert.strictEqual(recallEngine.isOptedIn(), true);
 
-  const consented = recallEngine.onPageVisited({
+  const consented = await recallEngine.onPageVisited({
     url: 'https://developer.mozilla.org/WebGPU',
     title: 'WebGPU API',
     fullText: 'WebGPU exposes an API for performing operations such as rendering and computation on a GPU'
   });
   assert.strictEqual(consented.indexed, true);
 
-  const recallResults = recallEngine.recall('GPU compute and graphics rendering', 2);
+  const recallResults = await recallEngine.recall('GPU compute and graphics rendering', 2);
   assert.ok(recallResults.length > 0);
-  assert.strictEqual(recallResults[0].chunk.title, 'WebGPU API');
+  assert.ok(recallResults[0].snippet.includes('WebGPU API'));
   console.log('✓ History recall consent gate, privacy opt-in, and semantic recall verified\n');
 
   // ==========================================
