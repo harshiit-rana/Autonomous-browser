@@ -8,7 +8,7 @@
  * - Retention TTL and "forget domain/day" privacy controls
  */
 
-import { SemanticMemoryStore, HybridSearchResult } from './semantic_memory.js';
+import { MemoryService, type MemorySearchResult } from './service.js';
 import { rootLogger } from '../infrastructure/logger.js';
 
 const logger = rootLogger.child('history-recall');
@@ -20,18 +20,13 @@ export interface HistoryRecallOptions {
 }
 
 export class HistoryRecallEngine {
-  private memoryStore: SemanticMemoryStore;
   private isEnabled: boolean = false;
-  private retentionDays: number = 30;
 
-  constructor(memoryStore?: SemanticMemoryStore, options?: Partial<HistoryRecallOptions>) {
-    this.memoryStore = memoryStore || new SemanticMemoryStore();
+  constructor(private readonly memoryService: MemoryService, options?: Partial<HistoryRecallOptions>) {
     this.isEnabled = options?.enabled ?? false; // Default OFF for privacy
-    this.retentionDays = options?.retentionDays ?? 30;
-
     if (options?.excludedDomains) {
       for (const d of options.excludedDomains) {
-        this.memoryStore.addExcludedDomain(d);
+        this.memoryService.excludeDomain(d);
       }
     }
   }
@@ -45,40 +40,33 @@ export class HistoryRecallEngine {
     return this.isEnabled;
   }
 
-  /**
-   * Indexes a visited page if user has explicitly enabled history recall
-   */
-  public onPageVisited(params: {
+  public async onPageVisited(params: {
     url: string;
     title: string;
     fullText: string;
     isIncognito?: boolean;
-  }): { indexed: boolean; reason?: string } {
+  }): Promise<{ indexed: boolean; reason?: string }> {
     if (!this.isEnabled) {
       return { indexed: false, reason: 'History recall is disabled (user not opted-in)' };
     }
-
     if (params.isIncognito) {
       return { indexed: false, reason: 'Incognito navigation' };
     }
-
-    return this.memoryStore.indexPage({
+    const res = await this.memoryService.store({
+      kind: 'history',
+      content: `${params.title}\n${params.fullText}`,
+      source: 'page-derived',
       url: params.url,
-      title: params.title,
-      fullText: params.fullText,
       isIncognito: false
     });
+    return { indexed: res.stored, reason: res.reason };
   }
 
-  /**
-   * Performs natural language recall search over visited history
-   */
-  public recall(query: string, topK: number = 5): HybridSearchResult[] {
+  public async recall(query: string, topK: number = 5): Promise<MemorySearchResult[]> {
     if (!this.isEnabled) {
       logger.warn('Attempted history recall query while feature is disabled');
       return [];
     }
-
-    return this.memoryStore.search(query, topK);
+    return this.memoryService.search(query, { k: topK });
   }
 }

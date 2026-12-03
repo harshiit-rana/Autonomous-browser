@@ -158,7 +158,8 @@
    "title": "[FND-08] Electron/Node runtime compatibility: pick an Electron version policy and an Electron-compatible SQLite",
    "kind": "code",
    "modules": [
-    "memory/memory_store.ts"
+    "memory/service.ts",
+    "infrastructure/repos/safety_repo.ts"
    ],
    "tests": [],
    "files": [
@@ -1244,8 +1245,8 @@
    "title": "[MEM-01] Memory store: real embeddings, vector index, Electron-compatible SQLite, retrieval quality evals",
    "kind": "code",
    "modules": [
-    "memory/memory_store.ts",
-    "memory/semantic_memory.ts"
+    "memory/service.ts",
+    "infrastructure/repos/safety_repo.ts"
    ],
    "tests": [
     "test_memory_and_vault.ts"

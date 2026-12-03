@@ -109,6 +109,18 @@ contextBridge.exposeInMainWorld('aegis', {
     ipcRenderer.invoke(IPC_CHANNELS.DATA_EXPORT),
   importData: () =>
     ipcRenderer.invoke(IPC_CHANNELS.DATA_IMPORT),
+  listMemories: (limit?: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEMORY_LIST, { limit }),
+  searchMemories: (query: string, k?: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEMORY_SEARCH, { query, k }),
+  addMemory: (content: string, kind?: string, source?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEMORY_ADD, { content, kind, source }),
+  updateMemory: (id: string, content: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEMORY_UPDATE, { id, content }),
+  deleteMemory: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEMORY_DELETE, { id }),
+  exportMemories: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.MEMORY_EXPORT),
   getWorkspaceDraft: (id?: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_DRAFT_GET, { id }),
   saveWorkspaceDraft: (id: string, brief: any) =>

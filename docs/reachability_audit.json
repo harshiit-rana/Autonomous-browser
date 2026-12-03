@@ -332,19 +332,11 @@
     "isReachable": false
   },
   {
-    "path": "memory/memory_store.ts",
-    "isReachable": false
-  },
-  {
-    "path": "memory/semantic_memory.ts",
-    "isReachable": false
+    "path": "memory/service.ts",
+    "isReachable": true
   },
   {
     "path": "memory/task_memory.ts",
-    "isReachable": false
-  },
-  {
-    "path": "memory/vault.ts",
     "isReachable": false
   },
   {
@@ -461,6 +453,10 @@
   },
   {
     "path": "renderer/timeline.ts",
+    "isReachable": true
+  },
+  {
+    "path": "renderer/workspace_pane.ts",
     "isReachable": true
   },
   {
