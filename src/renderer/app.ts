@@ -3,11 +3,12 @@
  * Implements: Issues #134, #135, #136, #137, #138, #139, #140, #141, #142, #143, #211, #214
  */
 
-import { OmnibarParser } from '../ui/omnibar_parser.js';
+import { OmnibarParser, type OmnibarMode } from '../ui/omnibar_parser.js';
 import { ChoreographyEngine, FrameBudgetMonitor, type MotionInputEvent, type MotionMode } from '../ui/motion_engine.js';
 import { HistoryPanel } from './history_panel.js';
 import { MissionTimeline, type TimelineFilter } from './timeline.js';
 import { SwarmGrid, nextLayoutSeq } from './swarm_grid.js';
+import { PromptWorkspacePane } from './workspace_pane.js';
 import {
   TabState,
   TabsSnapshot,
@@ -528,11 +529,14 @@ export class BrowserApp {
 
   private openQuestion: MissionQuestionPayload | null = null;
   private missionStatus: MissionStatusPayload['status'] = 'idle';
+  private omnibarMode: OmnibarMode = 'auto';
+  private workspacePane: PromptWorkspacePane | null = null;
 
   /** Pause/Takeover buttons and their labels are a pure function of the mission status (#226). */
   private applyMissionStatus(data: MissionStatusPayload): void {
     if (data.source === 'demo') return;
     this.missionStatus = data.status;
+    this.workspacePane?.setMissionActive(data.status === 'running' || data.status === 'planning' || data.status === 'paused' || data.status === 'takeover' || data.status === 'waiting_user' || data.status === 'waiting_approval');
     this.isPaused = data.status === 'paused';
     this.isTakeover = data.status === 'takeover';
     this.pauseBtn.textContent = this.isPaused ? 'Resume' : 'Pause';
@@ -1319,6 +1323,23 @@ export class BrowserApp {
     this.newTabBtn.addEventListener('click', () => {
       aegis?.createTab('https://duckduckgo.com');
     });
+
+    // Omnibar mode toggle & Prompt Workspace (#241 [WSP-01])
+    const modeBtn = document.getElementById('omnibar-mode-btn');
+    modeBtn?.addEventListener('click', () => {
+      const order: OmnibarMode[] = ['auto', 'browse', 'do'];
+      const next = order[(order.indexOf(this.omnibarMode) + 1) % order.length];
+      this.omnibarMode = next;
+      modeBtn.textContent = next.charAt(0).toUpperCase() + next.slice(1);
+    });
+
+    if (document.getElementById('workspace-pane')) {
+      this.workspacePane = new PromptWorkspacePane({
+        getModel: () => this.modelSelect?.value || 'gemini-2.0-flash',
+        onDryRun: (compiled) => void this.promptPlanPreview(compiled),
+        onReportLayout: () => window.dispatchEvent(new Event('resize'))
+      });
+    }
   }
 
   private async handleOmnibarSubmit(): Promise<void> {
@@ -1326,17 +1347,17 @@ export class BrowserApp {
     if (!raw) return;
 
     const aegis = (window as any).aegis;
-    const intent = OmnibarParser.parse(raw);
+    const intent = OmnibarParser.parse(raw, undefined, this.omnibarMode);
 
     const welcome = document.querySelector('.welcome-screen') as HTMLElement;
     if (welcome) welcome.style.display = 'none';
 
-    if (intent.type === 'agent_command') {
+    if (intent.type === 'agent_command' || intent.ambiguous) {
       const promptText =
         intent.command === 'swarm'
           ? (intent.prompt ? `/swarm ${intent.prompt}` : '/swarm')
           : (intent.prompt || raw);
-      // Show plan preview modal for approval before execution (Issue #140)
+      // Show plan preview modal for approval before execution (Issue #140, #241)
       await this.promptPlanPreview(promptText);
     } else if (intent.type === 'url' || intent.type === 'search') {
       const target = intent.targetUrl || raw;

@@ -121,6 +121,16 @@ contextBridge.exposeInMainWorld('aegis', {
     ipcRenderer.invoke(IPC_CHANNELS.MEMORY_DELETE, { id }),
   exportMemories: () =>
     ipcRenderer.invoke(IPC_CHANNELS.MEMORY_EXPORT),
+  getWorkspaceDraft: (id?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_DRAFT_GET, { id }),
+  saveWorkspaceDraft: (id: string, brief: any) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_DRAFT_SAVE, { id, brief }),
+  validateWorkspaceBrief: (brief: any) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_BRIEF_VALIDATE, { brief }),
+  addWorkspaceAttachment: (draftId?: string, filePath?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_ATTACHMENT_ADD, { draftId, filePath }),
+  startWorkspaceMission: (brief: any, model?: string, approvedPlan?: any, approvedMode?: any) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_MISSION_START, { brief, model, approvedPlan, approvedMode }),
 
   // Settings & Credentials (Issue #133)
   getSettings: () =>

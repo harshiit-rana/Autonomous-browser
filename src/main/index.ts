@@ -605,6 +605,7 @@ class MainApp {
       }
     );
 
+
     // Memory Manager (#240 [PST-02])
     registerTypedHandler<{ limit?: number }, any>(IPC_CHANNELS.MEMORY_LIST, getChrome, (req) => {
       return AgentRuntime.getInstance().getMemoryService()?.list(req?.limit ?? 100) ?? [];
@@ -630,6 +631,69 @@ class MainApp {
     registerTypedHandler<void, string>(IPC_CHANNELS.MEMORY_EXPORT, getChrome, () => {
       return AgentRuntime.getInstance().getMemoryService()?.exportJson() ?? '[]';
     });
+
+    // Prompt Workspace (#241 [WSP-01])
+    registerTypedHandler<{ id?: string }, any>(IPC_CHANNELS.WORKSPACE_DRAFT_GET, getChrome, (req) => {
+      const { PromptWorkspaceManager } = require('../workspace/prompt_workspace.js');
+      return PromptWorkspaceManager.getInstance().getBriefDraft(String(req?.id || 'default')) ?? null;
+    });
+    registerTypedHandler<{ id?: string; brief: any }, boolean>(IPC_CHANNELS.WORKSPACE_DRAFT_SAVE, getChrome, (req) => {
+      const { PromptWorkspaceManager } = require('../workspace/prompt_workspace.js');
+      PromptWorkspaceManager.getInstance().saveBriefDraft(String(req?.id || 'default'), req.brief);
+      return true;
+    });
+    registerTypedHandler<{ brief: any }, any>(IPC_CHANNELS.WORKSPACE_BRIEF_VALIDATE, getChrome, (req) => {
+      const { PromptWorkspaceManager } = require('../workspace/prompt_workspace.js');
+      return PromptWorkspaceManager.validateBrief(req?.brief || {});
+    });
+    registerTypedHandler<{ draftId?: string; filePath?: string }, any>(IPC_CHANNELS.WORKSPACE_ATTACHMENT_ADD, getChrome, async (req) => {
+      const { PromptWorkspaceManager } = require('../workspace/prompt_workspace.js');
+      let src = req?.filePath;
+      if (!src && this.window) {
+        const { dialog } = require('electron');
+        const res = await dialog.showOpenDialog(this.window, { properties: ['openFile'] });
+        if (res.canceled || !res.filePaths[0]) return { cancelled: true };
+        src = res.filePaths[0];
+      }
+      if (!src) return { cancelled: true };
+      return PromptWorkspaceManager.getInstance().copyAttachment(req?.draftId || 'default', src);
+    });
+    registerTypedHandler<{ brief: any; model?: string; approvedPlan?: any; approvedMode?: any }, any>(
+      IPC_CHANNELS.WORKSPACE_MISSION_START,
+      getChrome,
+      async (req) => {
+        const { PromptWorkspaceManager } = require('../workspace/prompt_workspace.js');
+        const brief = req.brief;
+        const v = PromptWorkspaceManager.validateBrief(brief);
+        if (!v.valid) return { ok: false, error: v.errors.join(' ') };
+        try {
+          new AuditLog().logAction({
+            missionId: 'workspace',
+            actor: 'user',
+            action: 'workspace_mission_start',
+            decision: 'allow',
+            targetOrigin: 'workspace',
+            details: { brief }
+          });
+        } catch {}
+        const compiled = PromptWorkspaceManager.compileBriefToPrompt(brief);
+        const r = await AgentRuntime.getInstance().startMission(
+          compiled,
+          req.model,
+          {
+            goal: brief.goal,
+            successCriteria: brief.successCriteria,
+            allowedHosts: brief.constraints?.allowedDomains,
+            budgetUSD: brief.constraints?.budgetUSD
+          } as any,
+          {
+            approvedPlan: req.approvedPlan,
+            approvedMode: req.approvedMode
+          }
+        );
+        return { ok: r.ok, missionId: r.missionId, code: r.code, error: r.error };
+      }
+    );
 
     // Flight Recorder & Replay (#236 [LIV-05])
     registerTypedHandler<{ missionId: string }, any>(

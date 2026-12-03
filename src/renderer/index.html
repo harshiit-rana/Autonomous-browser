@@ -59,9 +59,13 @@
           <option value="deepseek-r1:8b">DeepSeek-R1 (Local)</option>
         </select>
       </div>
+      <button id="omnibar-mode-btn" class="badge-btn" title="Omnibar Mode: Auto / Browse / Do">Auto</button>
       <input type="text" id="omnibar-input" placeholder="Enter URL or describe an autonomous browsing mission..." autofocus>
       <button id="swarm-run-btn" class="btn-primary" title="Preview and Execute Mission">Run</button>
     </div>
+
+    <!-- Prompt Workspace Toggle (#241 [WSP-01]) -->
+    <button id="workspace-btn" class="icon-btn" title="Prompt Workspace" aria-label="Prompt Workspace">WS</button>
 
     <!-- Swarm Drawer Toggle -->
     <button id="toggle-drawer-btn" class="icon-btn active" title="Toggle Mission Control Drawer">
@@ -109,6 +113,62 @@
         </div>
       </div>
     </div>
+
+    <!-- Prompt Workspace Pane (#241 [WSP-01]) -->
+    <section id="workspace-pane" class="workspace-pane dock-right hidden" aria-label="Prompt Workspace">
+      <div class="ws-header">
+        <strong>Prompt Workspace</strong>
+        <div class="ws-dock-btns">
+          <button id="ws-dock-right-btn" class="badge-btn" type="button" title="Dock Right">Right</button>
+          <button id="ws-dock-bottom-btn" class="badge-btn" type="button" title="Dock Bottom">Bottom</button>
+          <button id="ws-dock-studio-btn" class="badge-btn" type="button" title="Studio Mode">Studio</button>
+          <button id="ws-close-btn" class="icon-btn" type="button" title="Close Workspace">&times;</button>
+        </div>
+      </div>
+      <div class="ws-body">
+        <textarea id="ws-goal-input" class="input-dark ws-goal" rows="4" spellcheck="true" placeholder="Describe your structured mission goal... Type @ to reference tabs/memories."></textarea>
+        <div id="ws-ref-picker" class="ws-ref-picker hidden" role="listbox" aria-label="Reference Picker"></div>
+        <div id="ws-safety-notice" class="settings-notice hidden" role="alert"></div>
+        <div id="ws-ref-chips" class="ws-chips"></div>
+        <div id="ws-attach-chips" class="ws-chips"></div>
+        <div class="ws-fields-grid">
+          <input id="ws-budget-input" class="input-dark" type="number" step="0.01" min="0" placeholder="Budget USD" />
+          <input id="ws-domains-input" class="input-dark" type="text" placeholder="Allowed domains (comma-separated)" />
+          <input id="ws-criteria-input" class="input-dark" type="text" placeholder="Success criteria (; separated)" />
+          <select id="ws-output-select" class="input-dark">
+            <option value="markdown">Markdown</option>
+            <option value="table">Table</option>
+            <option value="csv">CSV</option>
+            <option value="json">JSON</option>
+          </select>
+          <select id="ws-autonomy-select" class="input-dark">
+            <option value="ask_risky">Ask Risky</option>
+            <option value="ask_always">Ask Always</option>
+            <option value="unattended">Unattended</option>
+          </select>
+          <select id="ws-send-mode" class="input-dark" title="Send shortcut">
+            <option value="ctrl_enter">Ctrl+Enter sends</option>
+            <option value="enter">Enter sends</option>
+          </select>
+        </div>
+        <div class="ws-toggles">
+          <label><input type="checkbox" id="ws-no-purchase" /> No Purchase</label>
+          <label><input type="checkbox" id="ws-no-submit" /> No Submit</label>
+          <span id="ws-token-estimate" class="ws-token-est">~0 tokens</span>
+        </div>
+        <div id="ws-undo-toast" class="ws-undo-toast hidden" role="status">
+          <span>Sending mission...</span>
+          <button id="ws-undo-send-btn" class="badge-btn warning" type="button">Undo Send</button>
+        </div>
+        <div class="ws-footer">
+          <button id="ws-attach-btn" class="btn-secondary" type="button">Attach</button>
+          <button id="ws-ref-btn" class="btn-secondary" type="button">@ Ref</button>
+          <button id="ws-dry-run-btn" class="btn-secondary" type="button">Dry Run (Plan)</button>
+          <button id="ws-send-btn" class="btn-primary" type="button" disabled>Start Brief</button>
+        </div>
+        <div id="ws-disabled-reason" class="ws-disabled-reason"></div>
+      </div>
+    </section>
 
     <!-- Draggable Pane Resizer (Issues #138, #237) -->
     <div id="pane-resizer" class="pane-resizer" tabindex="0" role="separator" aria-orientation="vertical" aria-label="Resize Mission Control drawer" title="Drag or use ArrowLeft/ArrowRight to resize drawer"></div>
