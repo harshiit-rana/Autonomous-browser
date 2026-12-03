@@ -965,6 +965,11 @@ export class BrowserApp {
   private bindSettingsEvents(): void {
     this.settingsBtn.addEventListener('click', () => this.openSettings());
     document.getElementById('memory-btn')?.addEventListener('click', () => this.openMemoryModal());
+    document.getElementById('templates-btn')?.addEventListener('click', () => this.openTemplatesModal());
+    document.getElementById('close-templates-btn')?.addEventListener('click', () => this.closeTemplatesModal());
+    document.getElementById('tpl-search-input')?.addEventListener('input', () => void this.refreshTemplatesList());
+    document.getElementById('tpl-import-btn')?.addEventListener('click', () => void this.importTemplatesFromUi());
+    document.getElementById('tpl-export-btn')?.addEventListener('click', () => void this.exportTemplatesFromUi());
     document.getElementById('close-memory-btn')?.addEventListener('click', () => this.closeMemoryModal());
     document.getElementById('memory-add-btn')?.addEventListener('click', () => void this.addMemoryFromUi());
     document.getElementById('memory-search-input')?.addEventListener('input', () => void this.refreshMemoryList());
@@ -1005,6 +1010,121 @@ export class BrowserApp {
     if (!modal) return;
     modal.classList.add('hidden');
     (window as any).aegis?.setOverlayActive?.(false);
+  }
+
+  private async openTemplatesModal(): Promise<void> {
+    const modal = document.getElementById('templates-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    (window as any).aegis?.setOverlayActive?.(true);
+    await this.refreshTemplatesList();
+  }
+
+  private closeTemplatesModal(): void {
+    const modal = document.getElementById('templates-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    (window as any).aegis?.setOverlayActive?.(false);
+  }
+
+  private async importTemplatesFromUi(): Promise<void> {
+    const input = document.getElementById('tpl-import-input') as HTMLInputElement | null;
+    const warnEl = document.getElementById('tpl-import-warnings');
+    const json = input?.value.trim() || '';
+    if (!json) return;
+    const res = await (window as any).aegis?.importTemplates?.(json);
+    const data = res?.data || res;
+    if (warnEl) {
+      const msgs = [...(data?.warnings || []), ...(data?.errors || [])];
+      if (msgs.length > 0) {
+        warnEl.textContent = msgs.join(' | ');
+        warnEl.classList.remove('hidden');
+      } else {
+        warnEl.classList.add('hidden');
+      }
+    }
+    if (input) input.value = '';
+    await this.refreshTemplatesList();
+  }
+
+  private async exportTemplatesFromUi(): Promise<void> {
+    const res = await (window as any).aegis?.exportTemplates?.();
+    const json = typeof res?.data === 'string' ? res.data : (typeof res === 'string' ? res : '[]');
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'aegis-templates.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private async refreshTemplatesList(): Promise<void> {
+    const listEl = document.getElementById('tpl-list');
+    if (!listEl) return;
+    const q = ((document.getElementById('tpl-search-input') as HTMLInputElement | null)?.value || '').toLowerCase().trim();
+    const res = await (window as any).aegis?.listTemplates?.();
+    const all = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+    const filtered = q ? all.filter((t: any) => `${t.title} ${t.description} ${t.category}`.toLowerCase().includes(q)) : all;
+    listEl.replaceChildren();
+    for (const t of filtered) {
+      const row = document.createElement('div');
+      row.className = 'memory-row';
+      row.dataset.templateId = String(t.id);
+      const meta = document.createElement('div');
+      meta.className = 'memory-row-meta';
+      const title = document.createElement('strong');
+      title.textContent = `${t.title} (${t.folder || t.category})`;
+      const useBtn = document.createElement('button');
+      useBtn.type = 'button';
+      useBtn.className = 'badge-btn';
+      useBtn.textContent = 'Use';
+      useBtn.addEventListener('click', () => this.openTemplateRunner(t));
+      meta.append(title, useBtn);
+      const desc = document.createElement('div');
+      desc.className = 'memory-row-content';
+      desc.textContent = String(t.description || '');
+      row.append(meta, desc);
+      listEl.appendChild(row);
+    }
+  }
+
+  private openTemplateRunner(t: any): void {
+    const runner = document.getElementById('tpl-runner');
+    const titleEl = document.getElementById('tpl-runner-title');
+    const formEl = document.getElementById('tpl-params-form');
+    const previewEl = document.getElementById('tpl-preview');
+    const runBtn = document.getElementById('tpl-run-btn') as HTMLButtonElement | null;
+    if (!runner || !titleEl || !formEl || !previewEl || !runBtn) return;
+
+    runner.classList.remove('hidden');
+    titleEl.textContent = String(t.title || '');
+    formEl.replaceChildren();
+    const values: Record<string, string> = {};
+    const vars: string[] = Array.isArray(t.variables) ? t.variables : [];
+    const updatePreview = () => {
+      previewEl.textContent = String(t.templateText || '').replace(/\{\{([a-zA-Z0-9_-]+)\}\}/g, (_m, k) =>
+        values[k] ? String(values[k]).replace(/\{\{/g, '\\{\\{').replace(/\}\}/g, '\\}\\}') : `{{${k}}}`
+      );
+    };
+    for (const v of vars) {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'input-dark';
+      inp.dataset.varName = v;
+      inp.placeholder = v;
+      inp.addEventListener('input', () => {
+        values[v] = inp.value;
+        updatePreview();
+      });
+      formEl.appendChild(inp);
+    }
+    updatePreview();
+    runBtn.onclick = async () => {
+      const compiled = previewEl.textContent || '';
+      this.closeTemplatesModal();
+      await this.promptPlanPreview(compiled);
+    };
   }
 
   private async addMemoryFromUi(): Promise<void> {

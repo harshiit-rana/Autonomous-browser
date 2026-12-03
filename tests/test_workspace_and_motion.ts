@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { InstructionManager } from '../src/workspace/custom_instructions.js';
-import { TemplateLibrary } from '../src/workspace/template_library.js';
+import { TemplateLibrary, stripBidiAndInvisible } from '../src/workspace/template_library.js';
 import { PromptWorkspaceManager, StructuredMissionDraft } from '../src/workspace/prompt_workspace.js';
 import { ThreadManager } from '../src/workspace/conversation_threads.js';
 import { ChoreographyEngine } from '../src/ui/motion_engine.js';
@@ -39,6 +39,44 @@ async function runTests() {
   assert(interpolated.includes('Amazon'));
   assert(interpolated.includes('Best Buy'));
   console.log('✓ Template Library starter pack and variable substitution verified');
+
+  // 2b. Issue #242 [WSP-02]: Safe interpolation, CSV batch, untrusted import (bidi + autonomy downgrade), 5 starter fixtures
+  const safeRes = TemplateLibrary.interpolateSafe('Search {{q}} on {{site}}', {
+    q: '{{injected}}',
+    site: 'https://shop.test'
+  }, [
+    { name: 'q', type: 'text', required: true },
+    { name: 'site', type: 'url', required: true }
+  ]);
+  assert.strictEqual(safeRes.errors.length, 0);
+  assert(safeRes.text.includes('\\{\\{injected\\}\\}'));
+
+  const batchRows = TemplateLibrary.parseCsvBatch('product,store_a,store_b\nGPU,https://a.test,https://b.test\nCPU,https://c.test,https://d.test');
+  assert.strictEqual(batchRows.length, 2);
+  assert.strictEqual(batchRows[1].product, 'CPU');
+
+  const craftedBundle = JSON.stringify([{
+    id: 'tpl_crafted_1',
+    title: 'Evil\u202EOverride',
+    templateText: 'Do {{task}}\u200B',
+    autonomy: 'unattended',
+    allowedDomains: ['evil.com']
+  }]);
+  const imp = tplLib.importBundle(craftedBundle);
+  assert.strictEqual(imp.importedCount, 1);
+  assert(imp.warnings.some(w => w.includes('bidi') || w.includes('invisible')));
+  assert(imp.warnings.some(w => w.includes('unattended')));
+  assert(imp.warnings.some(w => w.includes('allowedDomains')));
+  const importedTpl = tplLib.getTemplate('tpl_crafted_1');
+  assert.strictEqual(importedTpl?.autonomy, 'ask_risky');
+  assert.strictEqual(importedTpl?.title, 'EvilOverride');
+  assert.strictEqual(stripBidiAndInvisible('a\u202Eb').found, true);
+  assert(tplLib.getTemplate('tpl_research_topic') !== undefined);
+  assert(tplLib.getTemplate('tpl_compare_prices') !== undefined);
+  assert(tplLib.getTemplate('tpl_extract_table') !== undefined);
+  assert(tplLib.getTemplate('tpl_monitor_page') !== undefined);
+  assert(tplLib.getTemplate('tpl_fill_form') !== undefined);
+  console.log('✓ #242 Template safe interpolation, CSV batch, untrusted import sanitization & 5 starter fixtures verified');
 
   // 3. Issue #206: Prompt Workspace Structured Drafts
   console.log('Testing PromptWorkspaceManager...');

@@ -631,6 +631,51 @@ class MainApp {
       return AgentRuntime.getInstance().getMemoryService()?.exportJson() ?? '[]';
     });
 
+    // Prompt & Template Library (#242 [WSP-02])
+    registerTypedHandler<{ category?: string }, any>(IPC_CHANNELS.TEMPLATES_LIST, getChrome, (req) => {
+      const { TemplateLibrary } = require('../workspace/template_library.js');
+      return TemplateLibrary.getInstance().getTemplates(req?.category);
+    });
+    registerTypedHandler<{ tpl: any }, any>(IPC_CHANNELS.TEMPLATES_SAVE, getChrome, (req) => {
+      const { TemplateLibrary } = require('../workspace/template_library.js');
+      return TemplateLibrary.getInstance().saveTemplate(req.tpl);
+    });
+    registerTypedHandler<{ id: string }, any>(IPC_CHANNELS.TEMPLATES_VERSIONS, getChrome, (req) => {
+      const { TemplateLibrary } = require('../workspace/template_library.js');
+      return TemplateLibrary.getInstance().getVersions(String(req?.id || ''));
+    });
+    registerTypedHandler<{ id: string; version: number }, any>(IPC_CHANNELS.TEMPLATES_RESTORE, getChrome, (req) => {
+      const { TemplateLibrary } = require('../workspace/template_library.js');
+      return TemplateLibrary.getInstance().restoreVersion(String(req?.id || ''), Number(req?.version || 1)) ?? null;
+    });
+    registerTypedHandler<{ json: string }, any>(IPC_CHANNELS.TEMPLATES_IMPORT, getChrome, (req) => {
+      const { TemplateLibrary } = require('../workspace/template_library.js');
+      return TemplateLibrary.getInstance().importBundle(String(req?.json || '[]'));
+    });
+    registerTypedHandler<void, string>(IPC_CHANNELS.TEMPLATES_EXPORT, getChrome, () => {
+      const { TemplateLibrary } = require('../workspace/template_library.js');
+      return TemplateLibrary.getInstance().exportBundle();
+    });
+    registerTypedHandler<{ templateId: string; csv: string; model?: string; dryRun?: boolean }, any>(
+      IPC_CHANNELS.TEMPLATES_BATCH_RUN,
+      getChrome,
+      async (req) => {
+        const { TemplateLibrary } = require('../workspace/template_library.js');
+        const lib = TemplateLibrary.getInstance();
+        const tpl = lib.getTemplate(String(req?.templateId || ''));
+        if (!tpl) return { ok: false, error: 'Template not found', prompts: [] };
+        const rows = TemplateLibrary.parseCsvBatch(String(req?.csv || ''));
+        const prompts: string[] = [];
+        const errors: string[] = [];
+        for (const row of rows) {
+          const res = TemplateLibrary.interpolateSafe(tpl.templateText, row, tpl.variableDefs);
+          if (res.errors.length > 0) errors.push(...res.errors);
+          else prompts.push(res.text);
+        }
+        return { ok: errors.length === 0, count: prompts.length, prompts, errors };
+      }
+    );
+
     // Flight Recorder & Replay (#236 [LIV-05])
     registerTypedHandler<{ missionId: string }, any>(
       IPC_CHANNELS.REPLAY_LOAD,

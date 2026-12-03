@@ -82,6 +82,9 @@
     <!-- Memory Manager Button (#240) -->
     <button id="memory-btn" class="icon-btn" title="Memory Manager" aria-label="Memory Manager">Mem</button>
 
+    <!-- Templates Library Button (#242) -->
+    <button id="templates-btn" class="icon-btn" title="Prompt & Template Library" aria-label="Prompt Templates">Tpl</button>
+
     <!-- Settings Button -->
     <button id="settings-btn" class="icon-btn" title="AI Agent & Model Settings">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -356,6 +359,37 @@
           <button id="memory-add-btn" class="btn-primary" type="button">Save</button>
         </div>
         <div id="memory-list" class="memory-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. Prompt & Template Library Modal (#242 [WSP-02]) -->
+  <div id="templates-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Prompt & Template Library">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Prompt &amp; Template Library</h3>
+        <button id="close-templates-btn" class="icon-btn" title="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="memory-toolbar">
+          <input type="text" id="tpl-search-input" class="input-dark" placeholder="Search templates..." />
+          <button id="tpl-export-btn" class="btn-secondary" type="button">Export JSON</button>
+        </div>
+        <div id="tpl-import-warnings" class="settings-notice hidden" role="alert"></div>
+        <div class="memory-add-row">
+          <input type="text" id="tpl-import-input" class="input-dark" placeholder="Paste template bundle JSON to import..." />
+          <button id="tpl-import-btn" class="btn-secondary" type="button">Import</button>
+        </div>
+        <div id="tpl-list" class="memory-list"></div>
+        <div id="tpl-runner" class="tpl-runner hidden">
+          <h4 id="tpl-runner-title"></h4>
+          <div id="tpl-params-form" class="ws-fields-grid"></div>
+          <pre id="tpl-preview" class="tpl-preview"></pre>
+          <div id="tpl-versions-box" class="tpl-versions-box"></div>
+          <div class="ws-footer">
+            <button id="tpl-run-btn" class="btn-primary" type="button">Run Template</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

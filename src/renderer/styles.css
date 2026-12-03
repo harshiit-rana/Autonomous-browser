@@ -1183,3 +1183,22 @@ body.compact-layout #swarm-drawer.closed {
   color: var(--text-main);
   word-break: break-word;
 }
+
+/* Prompt & Template Library Modal (#242 [WSP-02]) */
+.tpl-runner {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tpl-runner.hidden { display: none; }
+.tpl-preview {
+  white-space: pre-wrap;
+  background: var(--bg-surface);
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+}

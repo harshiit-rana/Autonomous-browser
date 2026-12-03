@@ -517,6 +517,13 @@ export const IPC_CHANNELS = {
   MEMORY_UPDATE: 'memory:update',
   MEMORY_DELETE: 'memory:delete',
   MEMORY_EXPORT: 'memory:export',
+  TEMPLATES_LIST: 'templates:list',
+  TEMPLATES_SAVE: 'templates:save',
+  TEMPLATES_VERSIONS: 'templates:versions',
+  TEMPLATES_RESTORE: 'templates:restore',
+  TEMPLATES_IMPORT: 'templates:import',
+  TEMPLATES_EXPORT: 'templates:export',
+  TEMPLATES_BATCH_RUN: 'templates:batch_run',
   DATA_EXPORT: 'data:export',
   DATA_IMPORT: 'data:import',
 

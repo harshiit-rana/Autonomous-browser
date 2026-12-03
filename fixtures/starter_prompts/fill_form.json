@@ -1,0 +1,15 @@
+{
+  "id": "tpl_fill_form",
+  "title": "Fill a Form",
+  "category": "Automation",
+  "folder": "Starter Pack",
+  "description": "Fill out form fields on a page and pause before submission",
+  "templateText": "Open {{url}} and fill the form for {{applicant_name}} without submitting without approval.",
+  "variables": ["url", "applicant_name"],
+  "variableDefs": [
+    { "name": "url", "type": "url", "required": true, "help": "Form page URL" },
+    { "name": "applicant_name", "type": "text", "required": true, "help": "Name to enter" }
+  ],
+  "version": "1.0.0",
+  "isBuiltIn": true
+}
