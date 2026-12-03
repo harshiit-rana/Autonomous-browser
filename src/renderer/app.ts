@@ -286,6 +286,9 @@ export class BrowserApp {
       // The crash banner is a question on a PAUSED mission: it stays until answered.
       const keep = data.status === 'waiting_user' || data.status === 'waiting_approval' || (data.status === 'paused' && data.reason === 'tab_crashed');
       if (!keep) this.hideQuestion();
+      if (!document.getElementById('threads-modal')?.classList.contains('hidden')) {
+        void this.refreshThreadsModal();
+      }
     });
     void this.checkInterruptedMission();
 
@@ -975,6 +978,19 @@ export class BrowserApp {
     document.getElementById('close-instructions-btn')?.addEventListener('click', () => this.closeInstructionsModal());
     document.getElementById('instr-add-btn')?.addEventListener('click', () => void this.addInstructionFromUi());
     document.getElementById('instr-inspect-btn')?.addEventListener('click', () => void this.refreshInstructionInspector());
+    document.getElementById('threads-btn')?.addEventListener('click', () => void this.openThreadsModal());
+    document.getElementById('close-threads-btn')?.addEventListener('click', () => this.closeThreadsModal());
+    document.getElementById('threads-search-input')?.addEventListener('input', () => void this.refreshThreadsModal());
+    document.getElementById('threads-status-filter')?.addEventListener('change', () => void this.refreshThreadsModal());
+    document.getElementById('threads-create-btn')?.addEventListener('click', () => void this.createThreadFromUi());
+    document.getElementById('thread-pin-btn')?.addEventListener('click', () => void this.togglePinThreadFromUi());
+    document.getElementById('thread-fork-btn')?.addEventListener('click', () => void this.forkThreadFromUi());
+    document.getElementById('thread-compare-btn')?.addEventListener('click', () => void this.compareThreadFromUi());
+    document.getElementById('thread-export-md-btn')?.addEventListener('click', () => void this.exportThreadFromUi());
+    document.getElementById('thread-delete-btn')?.addEventListener('click', () => void this.deleteThreadFromUi());
+    document.getElementById('thread-followup-btn')?.addEventListener('click', () => void this.sendThreadFollowupFromUi(false));
+    document.getElementById('thread-widening-approve-btn')?.addEventListener('click', () => void this.sendThreadFollowupFromUi(true));
+    document.getElementById('thread-steer-btn')?.addEventListener('click', () => void this.steerThreadFromUi());
     document.getElementById('tpl-search-input')?.addEventListener('input', () => void this.refreshTemplatesList());
     document.getElementById('tpl-import-btn')?.addEventListener('click', () => void this.importTemplatesFromUi());
     document.getElementById('tpl-export-btn')?.addEventListener('click', () => void this.exportTemplatesFromUi());
@@ -1043,11 +1059,241 @@ export class BrowserApp {
     await this.refreshInstructionsModal();
   }
 
+  private activeThreadId: string | null = null;
+  private activeThreadPinned = false;
+  private activeThreadParentId: string | null = null;
+
   private closeInstructionsModal(): void {
     const modal = document.getElementById('instructions-modal');
     if (!modal) return;
     modal.classList.add('hidden');
     (window as any).aegis?.setOverlayActive?.(false);
+  }
+
+  private async openThreadsModal(): Promise<void> {
+    const modal = document.getElementById('threads-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    (window as any).aegis?.setOverlayActive?.(true);
+    await this.refreshThreadsModal();
+  }
+
+  private closeThreadsModal(): void {
+    const modal = document.getElementById('threads-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    (window as any).aegis?.setOverlayActive?.(false);
+  }
+
+  private async refreshThreadsModal(): Promise<void> {
+    const searchEl = document.getElementById('threads-search-input') as HTMLInputElement | null;
+    const statusEl = document.getElementById('threads-status-filter') as HTMLSelectElement | null;
+    const listEl = document.getElementById('threads-list');
+    const q = searchEl?.value.trim() || undefined;
+    const st = statusEl?.value || 'all';
+
+    const res = await (window as any).aegis?.listThreads?.(q, st);
+    const threads: any[] = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+    if (listEl) {
+      listEl.innerHTML = '';
+      if (threads.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state-text';
+        empty.textContent = 'No threads yet. Create one above.';
+        listEl.appendChild(empty);
+      } else {
+        for (const t of threads) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `history-mission${t.id === this.activeThreadId ? ' selected' : ''}`;
+          btn.innerHTML = `<span class="history-mission-prompt"></span><span class="history-mission-meta"></span>`;
+          (btn.querySelector('.history-mission-prompt') as HTMLElement).textContent = `${t.pinned ? '📌 ' : ''}${t.title}`;
+          (btn.querySelector('.history-mission-meta') as HTMLElement).textContent = `${t.status} · ${t.messages?.length ?? 0} msgs`;
+          btn.addEventListener('click', () => void this.selectThreadInUi(t.id));
+          listEl.appendChild(btn);
+        }
+      }
+    }
+
+    if (!this.activeThreadId && threads.length > 0) {
+      await this.selectThreadInUi(threads[0].id);
+    } else if (this.activeThreadId) {
+      await this.selectThreadInUi(this.activeThreadId);
+    }
+
+    const qRes = await (window as any).aegis?.getMissionQueue?.();
+    const queueItems: any[] = Array.isArray(qRes?.data) ? qRes.data : (Array.isArray(qRes) ? qRes : []);
+    const qEl = document.getElementById('thread-queue-status');
+    if (qEl) {
+      qEl.textContent = `Queue: ${queueItems.length} active/queued`;
+    }
+  }
+
+  private async selectThreadInUi(threadId: string): Promise<void> {
+    this.activeThreadId = threadId;
+    const res = await (window as any).aegis?.getThread?.(threadId);
+    const thread = res?.data || res;
+    if (!thread) return;
+
+    this.activeThreadPinned = Boolean(thread.pinned);
+    this.activeThreadParentId = thread.parentThreadId || null;
+
+    const titleEl = document.getElementById('thread-active-title');
+    if (titleEl) titleEl.textContent = `${thread.title} (${thread.status})`;
+    const pinBtn = document.getElementById('thread-pin-btn');
+    if (pinBtn) pinBtn.textContent = thread.pinned ? 'Unpin' : 'Pin';
+
+    const msgList = document.getElementById('thread-messages-list');
+    if (msgList) {
+      msgList.innerHTML = '';
+      for (const m of (thread.messages || [])) {
+        const row = document.createElement('div');
+        row.className = 'memory-row';
+        const head = document.createElement('div');
+        head.className = 'memory-row-head';
+        head.textContent = `[#${m.seq}] ${String(m.kind).toUpperCase()} (${m.role})`;
+        const body = document.createElement('div');
+        body.className = 'memory-row-body';
+        body.textContent = m.content;
+        const actions = document.createElement('div');
+        actions.className = 'memory-row-actions';
+        const forkHereBtn = document.createElement('button');
+        forkHereBtn.type = 'button';
+        forkHereBtn.className = 'btn-secondary';
+        forkHereBtn.textContent = 'Fork here';
+        forkHereBtn.addEventListener('click', () => void this.forkThreadFromUi(m.seq));
+        actions.appendChild(forkHereBtn);
+        row.append(head, body, actions);
+        msgList.appendChild(row);
+      }
+    }
+
+    const reuseChk = document.getElementById('thread-reuse-evidence') as HTMLInputElement | null;
+    const carryRes = await (window as any).aegis?.getThreadCarryOver?.(threadId, reuseChk ? reuseChk.checked : true);
+    const carry = carryRes?.data || carryRes;
+    const carryInput = document.getElementById('thread-carryover-input') as HTMLTextAreaElement | null;
+    if (carryInput && carry) {
+      carryInput.value = carry.editableText || '';
+    }
+  }
+
+  private async createThreadFromUi(): Promise<void> {
+    const input = document.getElementById('threads-new-title') as HTMLInputElement | null;
+    const title = input?.value.trim() || `Research Thread ${new Date().toLocaleTimeString()}`;
+    const res = await (window as any).aegis?.createThread?.(title);
+    const created = res?.data || res;
+    if (input) input.value = '';
+    if (created?.id) this.activeThreadId = created.id;
+    await this.refreshThreadsModal();
+  }
+
+  private async togglePinThreadFromUi(): Promise<void> {
+    if (!this.activeThreadId) return;
+    await (window as any).aegis?.pinThread?.(this.activeThreadId, !this.activeThreadPinned);
+    await this.refreshThreadsModal();
+  }
+
+  private async forkThreadFromUi(upToSeq?: number): Promise<void> {
+    if (!this.activeThreadId) return;
+    const res = await (window as any).aegis?.forkThread?.(this.activeThreadId, undefined, upToSeq);
+    const forked = res?.data || res;
+    if (forked?.id) this.activeThreadId = forked.id;
+    await this.refreshThreadsModal();
+  }
+
+  private async compareThreadFromUi(): Promise<void> {
+    if (!this.activeThreadId) return;
+    const otherId = this.activeThreadParentId;
+    const box = document.getElementById('thread-compare-box');
+    if (!otherId || !box) {
+      if (box) {
+        box.textContent = 'Select a forked branch to compare against its parent branch.';
+        box.classList.remove('hidden');
+      }
+      return;
+    }
+    const res = await (window as any).aegis?.compareThreads?.(otherId, this.activeThreadId);
+    const cmp = res?.data || res;
+    if (!cmp) return;
+    box.textContent =
+      `Branch A (${cmp.threadA.title}): ${cmp.threadA.status}, ${cmp.threadA.evidenceCount} evidence\n` +
+      `Result A: ${cmp.threadA.latestSummary}\n\n` +
+      `Branch B (${cmp.threadB.title}): ${cmp.threadB.status}, ${cmp.threadB.evidenceCount} evidence\n` +
+      `Result B: ${cmp.threadB.latestSummary}\n\nDiverged after seq #${cmp.divergedAtSeq}`;
+    box.classList.remove('hidden');
+  }
+
+  private async exportThreadFromUi(): Promise<void> {
+    if (!this.activeThreadId) return;
+    const res = await (window as any).aegis?.exportThread?.(this.activeThreadId, 'markdown');
+    const md = typeof res?.data === 'string' ? res.data : (typeof res === 'string' ? res : '');
+    const blob = new Blob([md], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${this.activeThreadId}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  private async deleteThreadFromUi(): Promise<void> {
+    if (!this.activeThreadId) return;
+    await (window as any).aegis?.deleteThread?.(this.activeThreadId);
+    this.activeThreadId = null;
+    await this.refreshThreadsModal();
+  }
+
+  private async sendThreadFollowupFromUi(confirmedWidening: boolean): Promise<void> {
+    if (!this.activeThreadId) return;
+    const promptEl = document.getElementById('thread-followup-input') as HTMLInputElement | null;
+    const carryEl = document.getElementById('thread-carryover-input') as HTMLTextAreaElement | null;
+    const reuseChk = document.getElementById('thread-reuse-evidence') as HTMLInputElement | null;
+    const domainsEl = document.getElementById('thread-scope-domains') as HTMLInputElement | null;
+    const budgetEl = document.getElementById('thread-scope-budget') as HTMLInputElement | null;
+    const widenBanner = document.getElementById('thread-widening-banner');
+    const widenText = document.getElementById('thread-widening-text');
+
+    const prompt = promptEl?.value.trim() || '';
+    if (!prompt) return;
+
+    const allowedDomains = (domainsEl?.value || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const budgetVal = budgetEl?.value.trim() ? Number(budgetEl.value) : undefined;
+
+    const res = await (window as any).aegis?.sendThreadFollowup?.({
+      threadId: this.activeThreadId,
+      prompt,
+      carryOverText: carryEl?.value || undefined,
+      reuseEvidence: reuseChk ? reuseChk.checked : true,
+      allowedDomains: allowedDomains.length > 0 ? allowedDomains : undefined,
+      budgetUSD: Number.isFinite(budgetVal as number) ? budgetVal : undefined,
+      model: this.modelSelect?.value,
+      confirmedWidening,
+    });
+    const data = res?.data || res;
+    if (data?.requiresFreshApproval) {
+      if (widenText) widenText.textContent = `Scope widened (fresh approval required): ${(data.reasons || []).join(' ')}`;
+      widenBanner?.classList.remove('hidden');
+      return;
+    }
+    widenBanner?.classList.add('hidden');
+    if (promptEl) promptEl.value = '';
+    await this.refreshThreadsModal();
+  }
+
+  private async steerThreadFromUi(): Promise<void> {
+    const classEl = document.getElementById('thread-steer-class') as HTMLSelectElement | null;
+    const inputEl = document.getElementById('thread-steer-input') as HTMLInputElement | null;
+    const ackEl = document.getElementById('thread-steer-ack');
+    const msg = inputEl?.value.trim() || '';
+    if (!msg) return;
+    const res = await (window as any).aegis?.steerThreadMission?.(msg, classEl?.value || 'info');
+    const data = res?.data || res;
+    if (ackEl) {
+      ackEl.textContent = data?.requiresApproval
+        ? `queued (widen requires approval) - applies after step ${data.queuedForAfterStep ?? 1}`
+        : `queued - applies after step ${data?.queuedForAfterStep ?? 1}`;
+    }
+    if (inputEl) inputEl.value = '';
   }
 
   private async refreshInstructionsModal(): Promise<void> {

@@ -191,19 +191,42 @@ async function runTests() {
     missionId: 'm_101',
     prompt: 'Find best noise-cancelling headphones',
     status: 'completed',
-    result: 'Top choice: Bose QuietComfort Ultra',
-    timestamp: new Date().toISOString()
+    result: 'Top choice: Bose QuietComfort Ultra (token sk-proj-secret1234567890abcdef)',
+    timestamp: new Date().toISOString(),
+    evidence: ['Bose QuietComfort Ultra: $429'],
+    allowedDomains: ['shop.example.com'],
+    budgetUSD: 1.0,
+    autonomy: 'ask_risky',
   });
+
+  const carry = threadMgr.buildCarryOver(thread.id, true);
+  assert(carry !== null);
+  assert(carry.editableText.includes('Bose QuietComfort Ultra: $429'));
+
+  // Scope widening detection (#244 [WSP-04])
+  const widenCheck = ThreadManager.detectScopeWidening(carry.previousScope, {
+    allowedDomains: ['shop.example.com', 'newdomain.org'],
+    budgetUSD: 2.0,
+  });
+  assert.strictEqual(widenCheck.widened, true);
+  assert.strictEqual(widenCheck.requiresFreshApproval, true);
+  assert(widenCheck.reasons.length >= 2);
 
   const forked = threadMgr.forkThread(thread.id, 'Branch: Focus on Sony');
   assert(forked !== undefined);
   assert.strictEqual(forked.parentThreadId, thread.id);
   assert.strictEqual(forked.missions.length, 1);
 
-  const markdown = threadMgr.exportThreadMarkdown(thread.id);
+  const cmp = threadMgr.compareBranches(thread.id, forked.id);
+  assert(cmp !== null);
+  assert.strictEqual(cmp.threadA.evidenceCount, 1);
+  assert.strictEqual(cmp.threadB.evidenceCount, 1);
+
+  const markdown = threadMgr.exportThread(thread.id, 'markdown');
   assert(markdown.includes('# Conversation Thread: E-Commerce Research Thread'));
   assert(markdown.includes('Bose QuietComfort Ultra'));
-  console.log('✓ Conversation thread creation, mission chaining, forking, and markdown export verified');
+  assert(!markdown.includes('sk-proj-secret1234567890abcdef'), 'Export must redact secrets');
+  console.log('✓ Conversation thread creation, carry-over, scope widening, forking, compare & redacted export verified');
 
   // 5. Issue #213: Motion & Choreography Engine
   console.log('Testing ChoreographyEngine...');

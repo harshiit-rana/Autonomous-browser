@@ -677,6 +677,97 @@ class MainApp {
       }
     );
 
+    // Conversation Threads & Mission Queue (#244 [WSP-04])
+    registerTypedHandler<{ query?: string; status?: string }, any>(IPC_CHANNELS.THREADS_LIST, getChrome, (req) => {
+      const { ThreadManager } = require('../workspace/conversation_threads.js');
+      return ThreadManager.getInstance().listThreads(req?.query, req?.status);
+    });
+    registerTypedHandler<{ title: string; parentThreadId?: string }, any>(IPC_CHANNELS.THREADS_CREATE, getChrome, (req) => {
+      const { ThreadManager } = require('../workspace/conversation_threads.js');
+      return ThreadManager.getInstance().createThread(String(req?.title || 'New Thread'), req?.parentThreadId);
+    });
+    registerTypedHandler<{ id: string }, any>(IPC_CHANNELS.THREADS_GET, getChrome, (req) => {
+      const { ThreadManager } = require('../workspace/conversation_threads.js');
+      return ThreadManager.getInstance().getThread(String(req?.id || '')) ?? null;
+    });
+    registerTypedHandler<{ id: string; title: string }, boolean>(IPC_CHANNELS.THREADS_RENAME, getChrome, (req) => {
+      const { ThreadManager } = require('../workspace/conversation_threads.js');
+      return ThreadManager.getInstance().renameThread(String(req?.id || ''), String(req?.title || ''));
+    });
+    registerTypedHandler<{ id: string; pinned: boolean }, boolean>(IPC_CHANNELS.THREADS_PIN, getChrome, (req) => {
+      const { ThreadManager } = require('../workspace/conversation_threads.js');
+      return ThreadManager.getInstance().pinThread(String(req?.id || ''), Boolean(req?.pinned));
+    });
+    registerTypedHandler<{ id: string }, boolean>(IPC_CHANNELS.THREADS_DELETE, getChrome, (req) => {
+      const { ThreadManager } = require('../workspace/conversation_threads.js');
+      return ThreadManager.getInstance().deleteThread(String(req?.id || ''));
+    });
+    registerTypedHandler<{ sourceThreadId: string; title?: string; upToSeq?: number }, any>(IPC_CHANNELS.THREADS_FORK, getChrome, (req) => {
+      const { ThreadManager } = require('../workspace/conversation_threads.js');
+      return ThreadManager.getInstance().forkThread(String(req?.sourceThreadId || ''), req?.title, req?.upToSeq) ?? null;
+    });
+    registerTypedHandler<{ threadIdA: string; threadIdB: string }, any>(IPC_CHANNELS.THREADS_COMPARE, getChrome, (req) => {
+      const { ThreadManager } = require('../workspace/conversation_threads.js');
+      return ThreadManager.getInstance().compareBranches(String(req?.threadIdA || ''), String(req?.threadIdB || ''));
+    });
+    registerTypedHandler<{ id: string; format?: 'markdown' | 'json' }, string>(IPC_CHANNELS.THREADS_EXPORT, getChrome, (req) => {
+      const { ThreadManager } = require('../workspace/conversation_threads.js');
+      return ThreadManager.getInstance().exportThread(String(req?.id || ''), req?.format || 'markdown');
+    });
+    registerTypedHandler<{ threadId: string; reuseEvidence?: boolean }, any>(IPC_CHANNELS.THREADS_CARRYOVER, getChrome, (req) => {
+      const { ThreadManager } = require('../workspace/conversation_threads.js');
+      return ThreadManager.getInstance().buildCarryOver(String(req?.threadId || ''), req?.reuseEvidence !== false);
+    });
+    registerTypedHandler<{
+      threadId: string;
+      prompt: string;
+      carryOverText?: string;
+      reuseEvidence?: boolean;
+      allowedDomains?: string[];
+      budgetUSD?: number;
+      autonomy?: 'ask_always' | 'ask_risky' | 'unattended';
+      model?: string;
+      confirmedWidening?: boolean;
+    }, any>(IPC_CHANNELS.THREADS_FOLLOWUP, getChrome, async (req) => {
+      const { ThreadManager } = require('../workspace/conversation_threads.js');
+      const tm = ThreadManager.getInstance();
+      const carry = tm.buildCarryOver(String(req?.threadId || ''), req?.reuseEvidence !== false);
+      const nextScope = {
+        allowedDomains: req?.allowedDomains,
+        budgetUSD: req?.budgetUSD,
+        autonomy: req?.autonomy,
+      };
+      if (carry) {
+        const widening = ThreadManager.detectScopeWidening(carry.previousScope, nextScope);
+        if (widening.widened && !req?.confirmedWidening) {
+          return {
+            ok: false,
+            requiresFreshApproval: true,
+            reasons: widening.reasons,
+          };
+        }
+      }
+      const res = await AgentRuntime.getInstance().enqueueMission(
+        String(req?.prompt || ''),
+        req?.model,
+        {
+          allowedHosts: req?.allowedDomains,
+          budgetUSD: req?.budgetUSD,
+        } as any,
+        {
+          threadId: String(req?.threadId || ''),
+          carryOverText: req?.carryOverText ?? carry?.editableText,
+        },
+      );
+      return res;
+    });
+    registerTypedHandler<{ message: string; type?: any }, any>(IPC_CHANNELS.THREADS_STEER, getChrome, (req) => {
+      return AgentRuntime.getInstance().steer(String(req?.message || ''), req?.type || 'info');
+    });
+    registerTypedHandler<void, any>(IPC_CHANNELS.THREADS_QUEUE_LIST, getChrome, () => {
+      return AgentRuntime.getInstance().getMissionQueue();
+    });
+
     // Custom Instructions (#243 [WSP-03])
     registerTypedHandler<void, any>(IPC_CHANNELS.INSTRUCTIONS_LIST, getChrome, () => {
       const { InstructionManager } = require('../workspace/custom_instructions.js');
