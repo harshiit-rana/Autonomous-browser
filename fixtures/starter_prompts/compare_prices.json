@@ -1,0 +1,16 @@
+{
+  "id": "tpl_compare_prices",
+  "title": "Compare Prices",
+  "category": "E-Commerce",
+  "folder": "Starter Pack",
+  "description": "Compare product price and availability across two shops",
+  "templateText": "Compare the price of {{product}} across {{store_a}} and {{store_b}} and output a comparison table.",
+  "variables": ["product", "store_a", "store_b"],
+  "variableDefs": [
+    { "name": "product", "type": "text", "required": true, "help": "Product name" },
+    { "name": "store_a", "type": "url", "required": true, "help": "First store URL" },
+    { "name": "store_b", "type": "url", "required": true, "help": "Second store URL" }
+  ],
+  "version": "1.0.0",
+  "isBuiltIn": true
+}

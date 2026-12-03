@@ -1191,3 +1191,30 @@ body.compact-layout #swarm-drawer.closed {
   display: flex; justify-content: space-between; align-items: center;
   padding: 6px 10px; border-radius: 6px; background: rgba(245,158,11,0.16); font-size: 12px;
 }
+
+/* Prompt & Template Library Modal (#242 [WSP-02]) */
+.tpl-runner {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tpl-runner.hidden { display: none; }
+.tpl-preview {
+  white-space: pre-wrap;
+  background: var(--bg-surface);
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+}
+
+#templates-modal .modal-card {
+  max-height: 85vh;
+  overflow-y: auto;
+}
+#tpl-list {
+  max-height: 180px;
+}

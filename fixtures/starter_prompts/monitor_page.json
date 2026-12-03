@@ -1,0 +1,15 @@
+{
+  "id": "tpl_monitor_page",
+  "title": "Monitor a Page",
+  "category": "News",
+  "folder": "Starter Pack",
+  "description": "Check a page for a specific condition or price threshold",
+  "templateText": "Check {{url}} and report whether {{condition}} is met.",
+  "variables": ["url", "condition"],
+  "variableDefs": [
+    { "name": "url", "type": "url", "required": true, "help": "Page URL to monitor" },
+    { "name": "condition", "type": "text", "required": true, "help": "Condition to check" }
+  ],
+  "version": "1.0.0",
+  "isBuiltIn": true
+}

@@ -109,6 +109,16 @@ contextBridge.exposeInMainWorld('aegis', {
     ipcRenderer.invoke(IPC_CHANNELS.DATA_EXPORT),
   importData: () =>
     ipcRenderer.invoke(IPC_CHANNELS.DATA_IMPORT),
+  getWorkspaceDraft: (id?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_DRAFT_GET, { id }),
+  saveWorkspaceDraft: (id: string, brief: any) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_DRAFT_SAVE, { id, brief }),
+  validateWorkspaceBrief: (brief: any) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_BRIEF_VALIDATE, { brief }),
+  addWorkspaceAttachment: (draftId?: string, filePath?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_ATTACHMENT_ADD, { draftId, filePath }),
+  startWorkspaceMission: (brief: any, model?: string, approvedPlan?: any, approvedMode?: any) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_MISSION_START, { brief, model, approvedPlan, approvedMode }),
   listMemories: (limit?: number) =>
     ipcRenderer.invoke(IPC_CHANNELS.MEMORY_LIST, { limit }),
   searchMemories: (query: string, k?: number) =>
@@ -121,16 +131,20 @@ contextBridge.exposeInMainWorld('aegis', {
     ipcRenderer.invoke(IPC_CHANNELS.MEMORY_DELETE, { id }),
   exportMemories: () =>
     ipcRenderer.invoke(IPC_CHANNELS.MEMORY_EXPORT),
-  getWorkspaceDraft: (id?: string) =>
-    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_DRAFT_GET, { id }),
-  saveWorkspaceDraft: (id: string, brief: any) =>
-    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_DRAFT_SAVE, { id, brief }),
-  validateWorkspaceBrief: (brief: any) =>
-    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_BRIEF_VALIDATE, { brief }),
-  addWorkspaceAttachment: (draftId?: string, filePath?: string) =>
-    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_ATTACHMENT_ADD, { draftId, filePath }),
-  startWorkspaceMission: (brief: any, model?: string, approvedPlan?: any, approvedMode?: any) =>
-    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_MISSION_START, { brief, model, approvedPlan, approvedMode }),
+  listTemplates: (category?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_LIST, { category }),
+  saveTemplate: (tpl: any) =>
+    ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_SAVE, { tpl }),
+  getTemplateVersions: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_VERSIONS, { id }),
+  restoreTemplateVersion: (id: string, version: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_RESTORE, { id, version }),
+  importTemplates: (json: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_IMPORT, { json }),
+  exportTemplates: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_EXPORT),
+  runTemplateBatch: (templateId: string, csv: string, model?: string, dryRun?: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.TEMPLATES_BATCH_RUN, { templateId, csv, model, dryRun }),
 
   // Settings & Credentials (Issue #133)
   getSettings: () =>

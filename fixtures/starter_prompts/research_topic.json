@@ -1,0 +1,14 @@
+{
+  "id": "tpl_research_topic",
+  "title": "Research a Topic",
+  "category": "Research",
+  "folder": "Starter Pack",
+  "description": "Gather verified facts and citations on a topic from authoritative sources",
+  "templateText": "Research {{topic}} and summarize key findings with exact quotes and source URLs.",
+  "variables": ["topic"],
+  "variableDefs": [
+    { "name": "topic", "type": "text", "required": true, "help": "Topic or question to research" }
+  ],
+  "version": "1.0.0",
+  "isBuiltIn": true
+}

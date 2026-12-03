@@ -1,0 +1,15 @@
+{
+  "id": "tpl_extract_table",
+  "title": "Extract a Table",
+  "category": "Automation",
+  "folder": "Starter Pack",
+  "description": "Extract structured tabular rows from a target webpage",
+  "templateText": "Open {{url}} and extract the {{table_name}} table as structured CSV.",
+  "variables": ["url", "table_name"],
+  "variableDefs": [
+    { "name": "url", "type": "url", "required": true, "help": "Target page URL" },
+    { "name": "table_name", "type": "text", "default": "main", "required": true, "help": "Table description" }
+  ],
+  "version": "1.0.0",
+  "isBuiltIn": true
+}
